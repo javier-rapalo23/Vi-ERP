@@ -3,9 +3,15 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { loginApi } from "../services/auth.api";
 import { useAuthStore } from "@/shared/store/auth.store";
-import { useNavigate, useLocation, Link } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import { toast } from "sonner";
-import { Mail, Lock, LogIn } from "lucide-react";
+import { Mail, Lock, ArrowRight } from "lucide-react";
+import Button from "@/shared/components/ui/Button";
+import Input from "@/shared/components/ui/Input";
+
+type ApiErrorShape = {
+  response?: { data?: { code?: string; error?: string; retryAfter?: number } };
+};
 
 const schema = z.object({
   email: z.string().email("Email inválido"),
@@ -30,7 +36,7 @@ export default function Login() {
   const login = useAuthStore((s) => s.login);
   const navigate = useNavigate();
   const location = useLocation();
-  const from = (location.state as any)?.from?.pathname || "/";
+  const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname || "/";
 
   const onSubmit = async (v: FormValues) => {
     try {
@@ -38,8 +44,8 @@ export default function Login() {
       login(data);
       toast.success("¡Bienvenido!");
       navigate(from, { replace: true });
-    } catch (err: any) {
-      const apiError = err?.response?.data;
+    } catch (err) {
+      const apiError = (err as ApiErrorShape)?.response?.data;
       if (apiError?.code === "LOGIN_BLOCKED") {
         toast.error(`Cuenta bloqueada temporalmente. Intenta en ${formatRetrySeconds(apiError.retryAfter)}.`);
         return;
@@ -49,75 +55,105 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-vixo-50 to-white dark:from-slate-950 dark:to-slate-900 py-12 px-4">
-      <div className="w-full max-w-md">
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl p-8">
-          <div className="flex items-center justify-center gap-3 mb-6">
-            <div className="text-center">
-              <img src="/Vixo Claro.svg" alt="Vixo logo" className="h-30 w-60 mx-auto" />
-              <p className="text-sm text-slate-600 dark:text-slate-400">Inicia sesión para continuar</p>
-            </div>
+    <div className="grid min-h-dvh bg-canvas lg:grid-cols-[1fr_minmax(0,30rem)]">
+      {/* Panel editorial — oculto en móvil, donde el formulario manda */}
+      <aside className="ambient-warm relative hidden flex-col justify-between border-r border-line bg-surface-2 p-12 lg:flex">
+        <img src="/Vixo Claro.svg" alt="Vixo" className="h-7 w-auto self-start dark:hidden" />
+        <img src="/Vixo_Oscuro.svg" alt="Vixo" className="hidden h-7 w-auto self-start dark:block" />
+
+        <div className="max-w-md">
+          <p className="eyebrow mb-5">Sistema de gestión comercial</p>
+          <p className="font-serif text-[2.5rem] leading-[1.1] tracking-[-0.03em] text-ink">
+            Inventario, punto de venta y contabilidad en un solo lugar.
+          </p>
+          <p className="mt-5 text-sm leading-relaxed text-muted">
+            Control de stock en tiempo real, cierre de caja por turno y libro de ventas listo para tu contador.
+          </p>
+        </div>
+
+        <dl className="grid grid-cols-3 gap-6 border-t border-line pt-8">
+          <div>
+            <dt className="eyebrow mb-1.5">Módulos</dt>
+            <dd className="tabular text-xl font-semibold tracking-[-0.02em] text-ink">8</dd>
+          </div>
+          <div>
+            <dt className="eyebrow mb-1.5">Cierre de caja</dt>
+            <dd className="tabular text-xl font-semibold tracking-[-0.02em] text-ink">Por turno</dd>
+          </div>
+          <div>
+            <dt className="eyebrow mb-1.5">Impuesto</dt>
+            <dd className="tabular text-xl font-semibold tracking-[-0.02em] text-ink">Configurable</dd>
+          </div>
+        </dl>
+      </aside>
+
+      {/* Formulario */}
+      <main className="flex items-center justify-center px-5 py-12 sm:px-10">
+        <div className="w-full max-w-sm animate-fade-up">
+          <div className="mb-9 lg:hidden">
+            <img src="/Vixo Claro.svg" alt="Vixo" className="h-7 w-auto dark:hidden" />
+            <img src="/Vixo_Oscuro.svg" alt="Vixo" className="hidden h-7 w-auto dark:block" />
           </div>
 
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-            <div>
-              <label htmlFor="email" className="block text-sm font-medium text-slate-700 dark:text-slate-300">Email</label>
-              <div className="mt-1 relative rounded-md shadow-sm">
-                <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-400 dark:text-slate-500">
-                  <Mail className="h-5 w-5" />
-                </span>
-                <input
-                  id="email"
-                  type="email"
-                  aria-invalid={errors.email ? "true" : "false"}
-                  className="block w-full pl-10 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-2 focus:ring-vixo-500 focus:border-vixo-500 transition-colors"
-                  placeholder="tu@correo.com"
-                  {...register("email")}
-                />
-              </div>
-              {errors.email && (
-                <p className="mt-1 text-sm text-red-600 dark:text-red-400">{errors.email.message}</p>
-              )}
-            </div>
+          <h1 className="font-serif text-[2rem] leading-[1.1] tracking-[-0.03em] text-ink">
+            Iniciar sesión
+          </h1>
+          <p className="mt-2 text-[13px] text-muted">
+            Ingresa con las credenciales de tu cuenta Vixo.
+          </p>
 
-            <div>
-              <label htmlFor="password" className="block text-sm font-medium text-slate-700 dark:text-slate-300">Contraseña</label>
-              <div className="mt-1 relative rounded-md shadow-sm">
-                <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-400 dark:text-slate-500">
-                  <Lock className="h-5 w-5" />
-                </span>
-                <input
-                  id="password"
-                  type="password"
-                  aria-invalid={errors.password ? "true" : "false"}
-                  className="block w-full pl-10 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-2 focus:ring-vixo-500 focus:border-vixo-500 transition-colors"
-                  {...register("password")}
-                />
-              </div>
-              {errors.password && (
-                <p className="mt-1 text-sm text-red-600 dark:text-red-400">{errors.password.message}</p>
-              )}
-            </div>
+          <form onSubmit={handleSubmit(onSubmit)} className="mt-8 space-y-4">
+            <Input
+              label="Email"
+              id="email"
+              type="email"
+              autoComplete="email"
+              placeholder="nombre@empresa.com"
+              icon={<Mail className="h-4 w-4" strokeWidth={2} />}
+              error={errors.email?.message}
+              {...register("email")}
+            />
 
-            <div className="flex items-center justify-between">
-              <label className="inline-flex items-center text-sm">
-                <input type="checkbox" className="h-4 w-4 rounded border-slate-300 dark:border-slate-700 text-vixo-500 focus:ring-vixo-500" />
-                <span className="ml-2 text-slate-700 dark:text-slate-300">Recordarme</span>
+            <Input
+              label="Contraseña"
+              id="password"
+              type="password"
+              autoComplete="current-password"
+              placeholder="••••••••"
+              icon={<Lock className="h-4 w-4" strokeWidth={2} />}
+              error={errors.password?.message}
+              {...register("password")}
+            />
+
+            <div className="flex items-center justify-between pt-1">
+              <label className="inline-flex cursor-pointer items-center gap-2 text-[13px] text-ink-2">
+                <input
+                  type="checkbox"
+                  className="h-3.5 w-3.5 cursor-pointer rounded-sm border-line-strong text-ink focus:ring-0 focus:ring-offset-0"
+                />
+                Recordarme
               </label>
-              <Link to="#" className="text-sm text-vixo-600 dark:text-vixo-400 hover:text-vixo-700 dark:hover:text-vixo-300 font-medium">¿Olvidaste tu contraseña?</Link>
+              {/* Recuperación de contraseña aún no implementada: se muestra inerte
+                  en lugar de como un enlace muerto a "#". */}
+              <span className="cursor-not-allowed text-[13px] text-faint" title="Disponible próximamente">
+                ¿Olvidaste tu contraseña?
+              </span>
             </div>
 
-            <button
+            <Button
               type="submit"
+              variant="primary"
+              size="lg"
+              fullWidth
               disabled={isSubmitting}
-              className="w-full inline-flex justify-center items-center gap-2 rounded-lg bg-vixo-500 hover:bg-vixo-600 text-white py-2.5 px-4 font-medium shadow-sm hover:shadow transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+              iconRight={!isSubmitting && <ArrowRight className="h-4 w-4" strokeWidth={2} />}
+              className="mt-2"
             >
-              <LogIn className="w-4 h-4" />
-              {isSubmitting ? "Entrando..." : "Entrar"}
-            </button>
+              {isSubmitting ? "Entrando…" : "Entrar"}
+            </Button>
           </form>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

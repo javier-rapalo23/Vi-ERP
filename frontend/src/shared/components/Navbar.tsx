@@ -2,7 +2,15 @@ import { Link, NavLink, useLocation } from "react-router-dom";
 import { useAuthStore } from "@/shared/store/auth.store";
 import { useThemeStore } from "@/shared/store/theme.store";
 import { useState, useEffect, useRef } from "react";
-import { Sun, Moon, Monitor, LogOut, Menu, X } from "lucide-react";
+import { Sun, Moon, Monitor, LogOut, Menu, X, Check } from "lucide-react";
+import Button from "@/shared/components/ui/Button";
+import { cn } from "@/shared/lib/cn";
+
+const THEMES = [
+  { value: "light" as const, label: "Claro", Icon: Sun },
+  { value: "dark" as const, label: "Oscuro", Icon: Moon },
+  { value: "system" as const, label: "Sistema", Icon: Monitor },
+];
 
 export default function Navbar() {
   const { role, logout, token } = useAuthStore();
@@ -10,6 +18,7 @@ export default function Navbar() {
   const setTheme = useThemeStore((state) => state.setTheme);
   const [showThemeMenu, setShowThemeMenu] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [isDark, setIsDark] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
 
@@ -17,6 +26,17 @@ export default function Navbar() {
   useEffect(() => {
     setMobileOpen(false);
   }, [location.pathname]);
+
+  // El logo depende del tema efectivo, no del ajuste guardado:
+  // con 'system' + SO oscuro antes se mostraba el logo claro.
+  useEffect(() => {
+    const root = document.documentElement;
+    const sync = () => setIsDark(root.classList.contains("dark"));
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(root, { attributes: true, attributeFilter: ["class"] });
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -26,140 +46,143 @@ export default function Navbar() {
     }
 
     function handleEscape(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
+      if (event.key === "Escape") {
         setShowThemeMenu(false);
         setMobileOpen(false);
       }
     }
 
-    document.addEventListener('mousedown', handleClickOutside);
-    document.addEventListener('keydown', handleEscape);
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleEscape);
 
     return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('keydown', handleEscape);
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleEscape);
     };
   }, []);
 
   if (!token) return null;
 
-  const ThemeIcon = theme === 'light' ? Sun : theme === 'dark' ? Moon : Monitor;
+  const ThemeIcon = theme === "light" ? Sun : theme === "dark" ? Moon : Monitor;
 
+  const links = [
+    { to: "/dashboard", label: "Dashboard", adminOnly: false },
+    { to: "/pos", label: "POS", adminOnly: false },
+    { to: "/inventario", label: "Inventario", adminOnly: true },
+    { to: "/ventas", label: "Ventas", adminOnly: true },
+    { to: "/compras", label: "Compras", adminOnly: true },
+    { to: "/mantenimientos", label: "Mantenimientos", adminOnly: true },
+  ].filter((link) => !link.adminOnly || role === "admin");
+
+  // Activo = tinta plena sobre superficie apagada. Sin pastillas de color.
   const navLinkClass = ({ isActive }: { isActive: boolean }) =>
-    `px-3 py-2 rounded-md transition-colors text-sm ${isActive
-      ? 'text-vixo-700 dark:text-vixo-400 font-semibold bg-vixo-200 dark:bg-vixo-950'
-      : 'text-slate-700 dark:text-slate-300 hover:text-vixo-600 dark:hover:text-vixo-400 hover:bg-vixo-50 dark:hover:bg-slate-800'
-    }`;
+    cn(
+      "rounded-md px-2.5 py-1.5 text-[13px] font-medium transition-colors duration-200 ease-editorial",
+      isActive ? "bg-surface-2 text-ink" : "text-muted hover:bg-surface-2 hover:text-ink"
+    );
 
   const mobileNavLinkClass = ({ isActive }: { isActive: boolean }) =>
-    `block px-4 py-3 rounded-md transition-colors text-base font-medium ${isActive
-      ? 'text-vixo-700 dark:text-vixo-400 bg-vixo-200 dark:bg-vixo-950'
-      : 'text-slate-700 dark:text-slate-300 hover:text-vixo-600 dark:hover:text-vixo-400 hover:bg-vixo-50 dark:hover:bg-slate-800'
-    }`;
+    cn(
+      "block rounded-md px-3 py-2.5 text-sm font-medium transition-colors duration-200 ease-editorial",
+      isActive ? "bg-surface-2 text-ink" : "text-muted hover:bg-surface-2 hover:text-ink"
+    );
 
   return (
-    <header className="border-b border-vixo-200 bg-vixo-100 dark:bg-slate-900 dark:border-slate-800 shadow-sm transition-colors">
-      <nav className="container mx-auto flex items-center gap-4 p-3">
-        {/* Logo */}
-        <Link to="/" className="flex items-center gap-3 shrink-0">
-          {ThemeIcon === Sun ? (
-            <img src="/Vixo Claro.svg" alt="Vixo" className="h-9 w-18" />
-          ) : (
-            <img src="/Vixo_Oscuro.svg" alt="Vixo" className="h-9 w-18" />
-          )}
+    <header className="sticky top-0 z-40 border-b border-line bg-canvas/85 backdrop-blur-md">
+      <nav className="mx-auto flex w-full max-w-[1440px] items-center gap-5 px-4 py-2.5 sm:px-6 lg:px-8">
+        <Link to="/" className="flex shrink-0 items-center" aria-label="Vixo — inicio">
+          <img
+            src={isDark ? "/Vixo_Oscuro.svg" : "/Vixo Claro.svg"}
+            alt="Vixo"
+            className="h-7 w-auto"
+          />
         </Link>
 
-        {/* Desktop nav links */}
-        <div className="hidden md:flex items-center gap-1">
-          <NavLink to="/dashboard" className={navLinkClass}>Dashboard</NavLink>
-          <NavLink to="/pos" className={navLinkClass}>POS</NavLink>
-          {role === "admin" && (
-            <>
-              <NavLink to="/inventario" className={navLinkClass}>Inventario</NavLink>
-              <NavLink to="/ventas" className={navLinkClass}>Ventas</NavLink>
-              <NavLink to="/compras" className={navLinkClass}>Compras</NavLink>
-              <NavLink to="/mantenimientos" className={navLinkClass}>Mantenimientos</NavLink>
-            </>
-          )}
+        <div className="hidden items-center gap-0.5 md:flex">
+          {links.map((link) => (
+            <NavLink key={link.to} to={link.to} className={navLinkClass}>
+              {link.label}
+            </NavLink>
+          ))}
         </div>
 
-        {/* Right side actions */}
-        <div className="ml-auto flex items-center gap-2">
-          {/* Theme Selector */}
+        <div className="ml-auto flex items-center gap-1.5">
           <div className="relative" ref={menuRef}>
             <button
               onClick={() => setShowThemeMenu(!showThemeMenu)}
-              className="rounded-md p-2 text-slate-700 dark:text-slate-300 hover:bg-vixo-50 dark:hover:bg-slate-800 transition-colors"
-              title="Cambiar tema"
+              className="rounded-md p-2 text-muted transition-colors duration-200 ease-editorial hover:bg-surface-2 hover:text-ink"
+              aria-haspopup="menu"
+              aria-expanded={showThemeMenu}
+              aria-label="Cambiar tema"
             >
-              <ThemeIcon className="w-5 h-5" />
+              <ThemeIcon className="h-4 w-4" strokeWidth={2} />
             </button>
 
             {showThemeMenu && (
-              <div className="absolute right-0 mt-2 w-40 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-lg z-50">
-                <button
-                  onClick={() => { setTheme('light'); setShowThemeMenu(false); }}
-                  className={`w-full text-left px-4 py-2 flex items-center gap-2 hover:bg-vixo-50 dark:hover:bg-slate-800 transition-colors ${theme === 'light' ? 'font-semibold text-vixo-600 dark:text-vixo-400' : 'text-slate-700 dark:text-slate-300'}`}
-                >
-                  <Sun className="w-4 h-4" /> Claro
-                </button>
-                <button
-                  onClick={() => { setTheme('dark'); setShowThemeMenu(false); }}
-                  className={`w-full text-left px-4 py-2 flex items-center gap-2 hover:bg-vixo-50 dark:hover:bg-slate-800 transition-colors ${theme === 'dark' ? 'font-semibold text-vixo-600 dark:text-vixo-400' : 'text-slate-700 dark:text-slate-300'}`}
-                >
-                  <Moon className="w-4 h-4" /> Oscuro
-                </button>
-                <button
-                  onClick={() => { setTheme('system'); setShowThemeMenu(false); }}
-                  className={`w-full text-left px-4 py-2 flex items-center gap-2 hover:bg-vixo-50 dark:hover:bg-slate-800 transition-colors ${theme === 'system' ? 'font-semibold text-vixo-600 dark:text-vixo-400' : 'text-slate-700 dark:text-slate-300'}`}
-                >
-                  <Monitor className="w-4 h-4" /> Sistema
-                </button>
+              <div
+                role="menu"
+                className="absolute right-0 z-50 mt-1.5 w-44 overflow-hidden rounded-lg border border-line bg-surface shadow-overlay animate-scale-in"
+              >
+                {THEMES.map(({ value, label, Icon }) => (
+                  <button
+                    key={value}
+                    role="menuitemradio"
+                    aria-checked={theme === value}
+                    onClick={() => {
+                      setTheme(value);
+                      setShowThemeMenu(false);
+                    }}
+                    className={cn(
+                      "flex w-full items-center gap-2.5 px-3 py-2 text-[13px] transition-colors duration-200 ease-editorial hover:bg-surface-2",
+                      theme === value ? "text-ink" : "text-muted"
+                    )}
+                  >
+                    <Icon className="h-3.5 w-3.5" strokeWidth={2} />
+                    {label}
+                    {theme === value && <Check className="ml-auto h-3.5 w-3.5" strokeWidth={2.5} />}
+                  </button>
+                ))}
               </div>
             )}
           </div>
 
-          {/* Logout — solo en desktop */}
-          <button
+          <Button
             onClick={logout}
-            className="hidden md:flex rounded-md bg-vixo-500 hover:bg-vixo-600 px-4 py-2 text-white transition-colors items-center gap-2 shadow-sm text-sm"
+            variant="secondary"
+            size="sm"
+            className="hidden md:inline-flex"
+            icon={<LogOut className="h-3.5 w-3.5" strokeWidth={2} />}
           >
-            <LogOut className="w-4 h-4" />
             Salir
-          </button>
+          </Button>
 
-          {/* Hamburger — solo en móvil */}
           <button
             onClick={() => setMobileOpen(!mobileOpen)}
-            className="md:hidden rounded-md p-2 text-slate-700 dark:text-slate-300 hover:bg-vixo-50 dark:hover:bg-slate-800 transition-colors"
-            aria-label="Abrir menú"
+            className="rounded-md p-2 text-muted transition-colors duration-200 ease-editorial hover:bg-surface-2 hover:text-ink md:hidden"
+            aria-expanded={mobileOpen}
+            aria-label={mobileOpen ? "Cerrar menú" : "Abrir menú"}
           >
-            {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            {mobileOpen ? <X className="h-4 w-4" strokeWidth={2} /> : <Menu className="h-4 w-4" strokeWidth={2} />}
           </button>
         </div>
       </nav>
 
-      {/* Mobile dropdown menu */}
       {mobileOpen && (
-        <div className="md:hidden border-t border-vixo-200 dark:border-slate-800 bg-vixo-100 dark:bg-slate-900 px-3 pb-3 space-y-1">
-          <NavLink to="/dashboard" className={mobileNavLinkClass}>Dashboard</NavLink>
-          <NavLink to="/pos" className={mobileNavLinkClass}>POS</NavLink>
-          {role === "admin" && (
-            <>
-              <NavLink to="/inventario" className={mobileNavLinkClass}>Inventario</NavLink>
-              <NavLink to="/ventas" className={mobileNavLinkClass}>Ventas</NavLink>
-              <NavLink to="/compras" className={mobileNavLinkClass}>Compras</NavLink>
-              <NavLink to="/mantenimientos" className={mobileNavLinkClass}>Mantenimientos</NavLink>
-            </>
-          )}
-          <div className="pt-2 border-t border-vixo-200 dark:border-slate-800">
-            <button
+        <div className="space-y-0.5 border-t border-line bg-canvas px-4 pb-4 pt-2 md:hidden">
+          {links.map((link) => (
+            <NavLink key={link.to} to={link.to} className={mobileNavLinkClass}>
+              {link.label}
+            </NavLink>
+          ))}
+          <div className="pt-2">
+            <Button
               onClick={logout}
-              className="w-full flex items-center gap-2 rounded-md bg-vixo-500 hover:bg-vixo-600 px-4 py-3 text-white transition-colors font-medium"
+              variant="secondary"
+              fullWidth
+              icon={<LogOut className="h-3.5 w-3.5" strokeWidth={2} />}
             >
-              <LogOut className="w-4 h-4" />
               Salir
-            </button>
+            </Button>
           </div>
         </div>
       )}

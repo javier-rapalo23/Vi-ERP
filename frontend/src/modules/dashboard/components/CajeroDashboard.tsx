@@ -1,114 +1,104 @@
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import type { DashboardData } from "../services/dashboard.api";
-import { AlertTriangle, TrendingUp, ShoppingCart } from "lucide-react";
+import { TrendingUp, ShoppingCart, Users, TriangleAlert } from "lucide-react";
+import { Card, CardHeader, CardBody } from "@/shared/components/ui/Card";
+import StatTile from "@/shared/components/ui/StatTile";
+import EmptyState from "@/shared/components/ui/EmptyState";
+import { formatMoney, formatCount } from "@/shared/lib/format";
+import { useChartTheme } from "@/shared/lib/chart";
 
 export function CajeroDashboard({ data, currencySymbol }: { data: DashboardData; currencySymbol: string }) {
-  const metrics = data.metrics;
+  const m = data.metrics;
+  const chart = useChartTheme();
   const todaySales = data.salesLast7Days[data.salesLast7Days.length - 1];
 
   return (
-    <div className="space-y-6">
-      {/* Métricas de hoy */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="bg-white p-4 rounded-lg border border-gray-200">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-gray-600">Ventas Hoy</p>
-              <p className="text-2xl font-bold text-gray-900">
-                {currencySymbol}{todaySales?.sales.toLocaleString("es-AR", {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-                }) || "0.00"}
-              </p>
-              <p className="text-xs text-gray-500 mt-1">
-                {todaySales?.count || 0} transacciones
-              </p>
-            </div>
-            <ShoppingCart className="w-10 h-10 text-green-500" />
+    <div className="space-y-8">
+      <section>
+        <h2 className="eyebrow mb-3">Tu turno</h2>
+        <div className="stagger grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <StatTile
+            label="Ventas hoy"
+            value={formatMoney(todaySales?.sales ?? 0, currencySymbol)}
+            meta={`${formatCount(todaySales?.count ?? 0)} transacciones`}
+            icon={<ShoppingCart className="h-4 w-4" strokeWidth={2} />}
+          />
+          <StatTile
+            label="Ticket promedio"
+            value={formatMoney(m.averageTicket, currencySymbol)}
+            meta="Por transacción"
+            icon={<TrendingUp className="h-4 w-4" strokeWidth={2} />}
+          />
+          <StatTile
+            label="Clientes atendidos"
+            value={formatCount(m.customersCount)}
+            meta="Total registrados"
+            icon={<Users className="h-4 w-4" strokeWidth={2} />}
+          />
+        </div>
+      </section>
+
+      {m.lowStockCount > 0 && (
+        <div className="flex items-start gap-3 rounded-xl border border-pale-red-fg/20 bg-pale-red-bg px-5 py-4">
+          <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-pale-red-fg" strokeWidth={2} />
+          <div>
+            <p className="text-sm font-medium text-pale-red-fg">
+              {formatCount(m.lowStockCount)} producto(s) con stock crítico
+            </p>
+            <p className="mt-1 text-[13px] text-pale-red-fg/80">
+              Revisa el inventario antes de seguir vendiendo estos artículos.
+            </p>
           </div>
         </div>
+      )}
 
-        <div className="bg-white p-4 rounded-lg border border-gray-200">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-gray-600">Ticket Promedio</p>
-              <p className="text-2xl font-bold text-gray-900">
-                {currencySymbol}{metrics.averageTicket.toLocaleString("es-AR", {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-                })}
-              </p>
-              <p className="text-xs text-gray-500 mt-1">Por transacción</p>
-            </div>
-            <TrendingUp className="w-10 h-10 text-blue-500" />
-          </div>
-        </div>
+      <Card>
+        <CardHeader eyebrow="Tendencia" title="Ventas últimos 7 días" />
+        <CardBody>
+          {data.salesLast7Days.length === 0 ? (
+            <EmptyState title="Sin ventas en el período" className="py-10" />
+          ) : (
+            <ResponsiveContainer width="100%" height={260}>
+              <BarChart data={data.salesLast7Days} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
+                <CartesianGrid stroke={chart.grid} strokeDasharray="2 4" vertical={false} />
+                <XAxis dataKey="date" {...chart.axisProps} />
+                <YAxis {...chart.axisProps} />
+                <Tooltip {...chart.tooltip} formatter={(v: unknown) => formatMoney(Number(v) || 0, currencySymbol)} />
+                <Bar dataKey="sales" fill={chart.series[0]} name="Ventas" radius={[3, 3, 0, 0]} maxBarSize={40} />
+              </BarChart>
+            </ResponsiveContainer>
+          )}
+        </CardBody>
+      </Card>
 
-        <div className="bg-white p-4 rounded-lg border border-gray-200">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-gray-600">Clientes Atendidos</p>
-              <p className="text-2xl font-bold text-gray-900">{metrics.customersCount}</p>
-              <p className="text-xs text-gray-500 mt-1">Total registrados</p>
-            </div>
-            <TrendingUp className="w-10 h-10 text-purple-500" />
-          </div>
-        </div>
-      </div>
-
-      {/* Alertas de stock */}
-      <div className="bg-red-50 border border-red-200 p-4 rounded-lg">
-        <div className="flex items-center gap-2">
-          <AlertTriangle className="w-5 h-5 text-red-600" />
-          <h3 className="font-semibold text-red-900">
-            {metrics.lowStockCount} Producto(s) con Stock Crítico
-          </h3>
-        </div>
-        <p className="text-sm text-red-700 mt-2">
-          Revisar inventario de productos con stock bajo o agotado
-        </p>
-      </div>
-
-      {/* Gráfico de últimos 7 días */}
-      <div className="bg-white p-6 rounded-lg border border-gray-200">
-        <h3 className="text-lg font-semibold text-gray-900 mb-4">Ventas Últimos 7 Días</h3>
-        <ResponsiveContainer width="100%" height={300}>
-          <BarChart data={data.salesLast7Days}>
-            <CartesianGrid strokeDasharray="3 3" />
-            <XAxis dataKey="date" />
-            <YAxis />
-            <Tooltip />
-            <Legend />
-            <Bar dataKey="sales" fill="#10b981" name="Ventas ($)" />
-          </BarChart>
-        </ResponsiveContainer>
-      </div>
-
-      {/* Top 3 productos */}
-      <div className="bg-white p-6 rounded-lg border border-gray-200">
-        <h3 className="text-lg font-semibold text-gray-900 mb-4">Productos Más Vendidos</h3>
-        <div className="space-y-2">
-          {data.topProducts.slice(0, 3).map((product, idx) => (
-            <div key={product.id} className="flex items-center justify-between p-2 bg-gray-50 rounded">
-              <div>
-                <p className="font-semibold text-gray-900">
-                  {idx + 1}. {product.name}
-                </p>
-                <p className="text-sm text-gray-600">Código: {product.code}</p>
-              </div>
-              <div className="text-right">
-                <p className="font-semibold text-gray-900">{product.quantity} unidades</p>
-                <p className="text-sm text-gray-600">
-                  {currencySymbol}{product.revenue.toLocaleString("es-AR", {
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2,
-                  })}
-                </p>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
+      <Card>
+        <CardHeader eyebrow="Ranking" title="Productos más vendidos" />
+        {data.topProducts.length === 0 ? (
+          <CardBody>
+            <EmptyState title="Sin datos de productos" className="py-10" />
+          </CardBody>
+        ) : (
+          <ul className="divide-y divide-line">
+            {data.topProducts.slice(0, 3).map((product, idx) => (
+              <li key={product.id} className="flex items-center gap-4 px-5 py-3.5">
+                <span className="tabular w-5 shrink-0 font-mono text-[13px] text-faint">
+                  {String(idx + 1).padStart(2, "0")}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium text-ink">{product.name}</p>
+                  <p className="mt-0.5 font-mono text-[11px] text-muted">{product.code}</p>
+                </div>
+                <div className="shrink-0 text-right">
+                  <p className="tabular text-sm font-medium text-ink">{formatCount(product.quantity)} u.</p>
+                  <p className="tabular mt-0.5 text-[13px] text-muted">
+                    {formatMoney(product.revenue, currencySymbol)}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
     </div>
   );
 }

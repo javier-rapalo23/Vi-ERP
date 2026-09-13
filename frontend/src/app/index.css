@@ -2,21 +2,166 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  color-scheme: light dark;
+/* ============================================================
+   Vixo — Minimalismo utilitario / editorial
+   Monocromo cálido. El color es un recurso escaso y semántico.
+   ============================================================ */
+
+@layer base {
+  :root {
+    color-scheme: light;
+
+    /* Superficies — bone / off-white cálido, nunca blanco puro de canvas */
+    --canvas: 251 251 250;      /* #FBFBFA */
+    --surface: 255 255 255;     /* #FFFFFF */
+    --surface-2: 247 246 243;   /* #F7F6F3 */
+    --surface-3: 241 240 236;   /* #F1F0EC */
+
+    /* Líneas — la única forma de separar cosas */
+    --line: 234 234 234;        /* #EAEAEA */
+    --line-strong: 223 222 218; /* #DFDEDA */
+
+    /* Texto — jamás #000000 */
+    --ink: 17 17 17;            /* #111111 */
+    --ink-2: 47 52 55;          /* #2F3437 */
+    --muted: 120 119 116;       /* #787774 */
+    --faint: 155 154 151;       /* #9B9A97 */
+
+    /* Acento único: verde Vixo desaturado a tono editorial */
+    --accent: 52 101 56;        /* #346538 */
+    --accent-soft: 237 243 236; /* #EDF3EC */
+    --accent-line: 205 220 203; /* #CDDCCB */
+
+    /* Pastels semánticos */
+    --pale-red-bg: 253 235 236;    --pale-red-fg: 159 47 45;
+    --pale-blue-bg: 225 243 254;   --pale-blue-fg: 31 108 159;
+    --pale-green-bg: 237 243 236;  --pale-green-fg: 52 101 56;
+    --pale-yellow-bg: 251 243 219; --pale-yellow-fg: 149 100 0;
+  }
+
+  .dark {
+    color-scheme: dark;
+
+    /* Oscuro cálido, sin negro puro ni azul pizarra */
+    --canvas: 25 25 24;         /* #191918 */
+    --surface: 32 32 31;        /* #20201F */
+    --surface-2: 38 38 36;      /* #262624 */
+    --surface-3: 45 45 43;      /* #2D2D2B */
+
+    --line: 47 47 45;           /* #2F2F2D */
+    --line-strong: 62 62 59;    /* #3E3E3B */
+
+    --ink: 244 244 242;         /* #F4F4F2 */
+    --ink-2: 214 213 208;       /* #D6D5D0 */
+    --muted: 155 154 151;       /* #9B9A97 */
+    --faint: 120 119 116;       /* #787774 */
+
+    --accent: 163 196 160;      /* #A3C4A0 */
+    --accent-soft: 34 45 33;    /* #222D21 */
+    --accent-line: 57 74 55;    /* #394A37 */
+
+    --pale-red-bg: 58 36 34;     --pale-red-fg: 232 169 166;
+    --pale-blue-bg: 28 43 51;    --pale-blue-fg: 156 201 227;
+    --pale-green-bg: 34 45 33;   --pale-green-fg: 163 196 160;
+    --pale-yellow-bg: 51 41 26;  --pale-yellow-fg: 221 190 126;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    min-width: 320px;
+    min-height: 100dvh;
+    background-color: rgb(var(--canvas));
+    color: rgb(var(--ink));
+    font-family: theme('fontFamily.sans');
+    font-size: 14px;
+    line-height: 1.6;
+    font-weight: 400;
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* Los números siempre alineados: es una interfaz de datos */
+  table, .tabular, input[type='number'], time, [data-numeric] {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: 'tnum' 1;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    color: rgb(var(--ink));
+    font-weight: 600;
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  /* El foco visible es un requisito de accesibilidad, no un adorno */
+  :focus-visible {
+    outline: 2px solid rgb(var(--ink));
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+
+  ::selection {
+    background-color: rgb(var(--ink) / 0.12);
+    color: rgb(var(--ink));
+  }
+
+  /* Scrollbar discreta, en la escala de grises — no en el color de marca */
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb {
+    background: rgb(var(--line-strong));
+    border-radius: 999px;
+    border: 3px solid rgb(var(--canvas));
+  }
+  ::-webkit-scrollbar-thumb:hover { background: rgb(var(--faint)); }
 }
 
-html,
-body,
-#root {
-  height: 100%;
+@layer components {
+  /* Versalita de metadatos: etiquetas de sección, encabezados de tabla */
+  .eyebrow {
+    @apply text-label font-medium uppercase text-muted;
+  }
+
+  /* Tecla física para los atajos del POS */
+  .kbd {
+    @apply inline-flex items-center justify-center rounded-sm border border-line bg-surface-2
+           px-1.5 py-0.5 font-mono text-[11px] leading-none text-ink-2;
+    min-width: 1.5rem;
+  }
+
+  /* Cascada de entrada para listas y grids */
+  .stagger > * {
+    animation: fade-up 600ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    animation-delay: calc(var(--index, 0) * 40ms);
+  }
 }
 
-body {
-  margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
-    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
-    sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+@layer utilities {
+  /* Punto de luz cálido para dar profundidad sin romper el monocromo */
+  .ambient-warm {
+    background-image: radial-gradient(
+      60rem 30rem at 15% -10%,
+      rgb(var(--accent) / 0.04),
+      transparent 60%
+    );
+  }
+}
+
+/* Respeta la preferencia del sistema: el movimiento es opcional */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

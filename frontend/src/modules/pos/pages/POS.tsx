@@ -9,7 +9,17 @@ import CloseShiftDialog from "@/modules/ventas/components/CloseShiftDialog";
 import { toast } from "sonner";
 import api from "@/shared/api/axios";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Search, Plus, Minus, Trash2, ShoppingCart, CreditCard, User, ChevronDown } from "lucide-react";
+import {
+  Search, Plus, Minus, Trash2, ShoppingCart, CreditCard, ChevronDown,
+  Banknote, ArrowLeftRight, Printer, TriangleAlert, PackageSearch,
+} from "lucide-react";
+import Button from "@/shared/components/ui/Button";
+import Badge from "@/shared/components/ui/Badge";
+import Modal from "@/shared/components/ui/Modal";
+import Skeleton from "@/shared/components/ui/Skeleton";
+import EmptyState from "@/shared/components/ui/EmptyState";
+import { Card, CardHeader, CardBody } from "@/shared/components/ui/Card";
+import { formatMoney } from "@/shared/lib/format";
 
 type Item = {
   id: number;
@@ -55,6 +65,22 @@ type InvoiceData = {
   currencyName: string;
 };
 
+// Presentacion de los metodos de pago y atajos: fuera del componente,
+// no dependen del estado y no deben recrearse en cada render.
+const PAYMENT_METHODS = [
+  { value: "CASH" as const, label: "Efectivo", Icon: Banknote },
+  { value: "TRANSFER" as const, label: "Transfer.", Icon: ArrowLeftRight },
+  { value: "CARD" as const, label: "Tarjeta", Icon: CreditCard },
+];
+
+const SHORTCUTS = [
+  { keys: ["Ctrl", "B"], label: "Codigo de barras" },
+  { keys: ["Ctrl", "F"], label: "Buscar" },
+  { keys: ["Ctrl", "1-3"], label: "Pago" },
+  { keys: ["Ctrl", "Enter"], label: "Cobrar" },
+  { keys: ["Ctrl", "Supr"], label: "Limpiar" },
+];
+
 export default function POS() {
   const [items, setItems] = useState<Item[]>([]);
   const [query, setQuery] = useState("");
@@ -72,7 +98,6 @@ export default function POS() {
   const customerRef = useRef<HTMLDivElement>(null);
   const barcodeInputRef = useRef<HTMLInputElement>(null);
   const productSearchInputRef = useRef<HTMLInputElement>(null);
-  const paymentSelectRef = useRef<HTMLSelectElement>(null);
   const scannerBufferRef = useRef("");
   const scannerLastKeyAtRef = useRef(0);
   const scannerResetTimerRef = useRef<number | null>(null);
@@ -277,10 +302,6 @@ export default function POS() {
   const currencySymbol = settingsMap.MONEDA_SIMBOLO?.trim() || "$";
   const currencyName = settingsMap.MONEDA_NOMBRE?.trim() || "Dolar";
   const selectedCustomer = clientes.find((cliente) => cliente.id === selectedCustomerId) ?? null;
-
-  function formatMoney(value: number) {
-    return `${currencySymbol}${value.toFixed(2)}`;
-  }
 
   function resolveSaleErrorMessage(error: any) {
     const apiError = String(error?.response?.data?.error || "").toLowerCase();
@@ -617,403 +638,536 @@ export default function POS() {
   });
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6">
-      <div>
-        <h1 className="text-2xl sm:text-3xl font-semibold text-slate-900 dark:text-slate-50">Punto de Venta</h1>
-        <p className="mt-2 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
-          Atajos: Ctrl+B codigo barras, Ctrl+F buscar producto, Ctrl+1/2/3 metodo pago, Ctrl+Enter cobrar, Ctrl+Delete limpiar carrito.
-        </p>
-      </div>
-        <ShiftStatusCard
-          shift={currentShift}
-          isLoading={isLoadingShift}
-          onOpenClick={() => setOpenShiftDialogOpen(true)}
-          onCloseClick={() => setCloseShiftDialogOpen(true)}
-          currencySymbol={currencySymbol}
-        />
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+    <div className="space-y-6">
+      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5">
+        <div>
+          <p className="eyebrow mb-2">Terminal de venta</p>
+          <h1 className="font-serif text-[2.25rem] leading-[1.05] tracking-[-0.03em] text-ink">
+            Punto de venta
+          </h1>
+        </div>
 
+        <dl className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          {SHORTCUTS.map((s) => (
+            <div key={s.label} className="flex items-center gap-1.5">
+              <dt className="flex items-center gap-1">
+                {s.keys.map((k) => (
+                  <kbd key={k} className="kbd">{k}</kbd>
+                ))}
+              </dt>
+              <dd className="text-[11px] text-muted">{s.label}</dd>
+            </div>
+          ))}
+        </dl>
+      </header>
 
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 p-4 shadow-sm">
-          <div className="flex items-center gap-2 text-slate-900 dark:text-slate-50 mb-3">
-            <User className="w-4 h-4 text-vixo-600 dark:text-vixo-400" />
-            <p className="text-sm font-medium">Cliente de la venta</p>
-          </div>
+      <ShiftStatusCard
+        shift={currentShift}
+        isLoading={isLoadingShift}
+        onOpenClick={() => setOpenShiftDialogOpen(true)}
+        onCloseClick={() => setCloseShiftDialogOpen(true)}
+        currencySymbol={currencySymbol}
+      />
 
-          <div className="relative" ref={customerRef}>
-            <div
-              className={`flex items-center justify-between rounded-lg border bg-white dark:bg-slate-800 px-3 py-2 cursor-pointer transition-colors ${customerDropdownOpen
-                ? "border-vixo-500 ring-2 ring-vixo-500"
-                : "border-slate-300 dark:border-slate-700 hover:border-vixo-400 dark:hover:border-vixo-600"
-                }`}
-              onClick={() => {
-                setCustomerDropdownOpen((prev) => !prev);
-                if (!customerDropdownOpen) setCustomerQuery("");
-              }}
-            >
-              {selectedCustomer ? (
-                <div className="flex-1 min-w-0">
-                  <p className="font-medium text-slate-900 dark:text-slate-50 truncate">{selectedCustomer.name}</p>
-                  {(selectedCustomer.phone || selectedCustomer.email) && (
-                    <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                      {selectedCustomer.phone || selectedCustomer.email}
-                    </p>
-                  )}
+      {/* Columna de trabajo + carrito fijo. Densidad de terminal, no de landing. */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_24rem]">
+        <div className="min-w-0 space-y-4">
+          {/* Entrada rápida: el escáner primero, es el gesto más frecuente */}
+          <Card>
+            <CardBody className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <label htmlFor="pos-barcode" className="text-[13px] font-medium text-ink-2">
+                    Código de barras
+                  </label>
+                  <kbd className="kbd">Ctrl B</kbd>
                 </div>
-              ) : (
-                <span className="text-slate-400 dark:text-slate-500 text-sm">
-                  {isLoadingClientes ? "Cargando clientes..." : "Selecciona un cliente"}
-                </span>
-              )}
-              <div className="flex items-center gap-2 ml-2 shrink-0">
-                {selectedCustomer && (
+                <div className="flex gap-2">
+                  <input
+                    id="pos-barcode"
+                    ref={barcodeInputRef}
+                    autoFocus
+                    value={barcodeQuery}
+                    onChange={(e) => setBarcodeQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        addByBarcode();
+                      }
+                    }}
+                    placeholder="Escanear o escribir código"
+                    autoComplete="off"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    className="h-9 w-full rounded-md border border-line bg-surface px-3 font-mono text-sm text-ink placeholder:font-sans placeholder:text-faint transition-colors duration-200 ease-editorial hover:border-line-strong focus:border-ink focus:outline-none"
+                    aria-label="Código de barras"
+                  />
+                  <Button variant="primary" onClick={() => addByBarcode()}>
+                    Agregar
+                  </Button>
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-[13px] font-medium text-ink-2">
+                  Cliente de la venta
+                </label>
+                <div className="relative" ref={customerRef}>
                   <button
                     type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setSelectedCustomerId(null);
-                      setCustomerQuery("");
-                      setCustomerDropdownOpen(false);
+                    onClick={() => {
+                      setCustomerDropdownOpen((prev) => !prev);
+                      if (!customerDropdownOpen) setCustomerQuery("");
                     }}
-                    className="text-xs font-medium text-red-500 hover:text-red-700 dark:hover:text-red-300 transition-colors"
+                    aria-haspopup="listbox"
+                    aria-expanded={customerDropdownOpen}
+                    className={`flex h-9 w-full items-center justify-between gap-2 rounded-md border bg-surface px-3 text-left transition-colors duration-200 ease-editorial ${
+                      customerDropdownOpen ? "border-ink" : "border-line hover:border-line-strong"
+                    }`}
                   >
-                    Quitar
-                  </button>
-                )}
-                <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${customerDropdownOpen ? "rotate-180" : ""}`} />
-              </div>
-            </div>
-
-            {customerDropdownOpen && (
-              <div className="absolute z-50 mt-1 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-lg overflow-hidden">
-                <div className="p-2 border-b border-slate-100 dark:border-slate-700">
-                  <div className="relative">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
-                    <input
-                      autoFocus
-                      value={customerQuery}
-                      onChange={(e) => setCustomerQuery(e.target.value)}
-                      placeholder="Buscar por nombre, teléfono o email"
-                      className="w-full rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-50 pl-8 pr-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-vixo-500 transition-colors"
-                    />
-                  </div>
-                </div>
-                <ul className="max-h-52 overflow-y-auto py-1">
-                  {filteredCustomers.length === 0 ? (
-                    <li className="px-3 py-2 text-sm text-slate-500 dark:text-slate-400">No se encontraron clientes</li>
-                  ) : (
-                    filteredCustomers.map((cliente) => (
-                      <li key={cliente.id}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedCustomerId(cliente.id);
+                    {selectedCustomer ? (
+                      <span className="min-w-0 flex-1 truncate text-sm text-ink">
+                        {selectedCustomer.name}
+                      </span>
+                    ) : (
+                      <span className="text-sm text-faint">
+                        {isLoadingClientes ? "Cargando clientes…" : "Selecciona un cliente"}
+                      </span>
+                    )}
+                    <span className="flex shrink-0 items-center gap-2">
+                      {selectedCustomer && (
+                        <span
+                          role="button"
+                          tabIndex={0}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedCustomerId(null);
+                            setCustomerQuery("");
                             setCustomerDropdownOpen(false);
                           }}
-                          className={`w-full text-left px-3 py-2 hover:bg-vixo-50 dark:hover:bg-vixo-950/40 transition-colors ${selectedCustomerId === cliente.id ? "bg-vixo-50 dark:bg-vixo-950/40" : ""
-                            }`}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setSelectedCustomerId(null);
+                              setCustomerQuery("");
+                              setCustomerDropdownOpen(false);
+                            }
+                          }}
+                          className="text-[11px] font-medium uppercase tracking-[0.06em] text-muted transition-colors hover:text-pale-red-fg"
                         >
-                          <p className="text-sm font-medium text-slate-900 dark:text-slate-50">{cliente.name}</p>
-                          {(cliente.phone || cliente.email) && (
-                            <p className="text-xs text-slate-500 dark:text-slate-400">
-                              {cliente.phone || cliente.email}
-                            </p>
-                          )}
-                        </button>
-                      </li>
-                    ))
+                          Quitar
+                        </span>
+                      )}
+                      <ChevronDown
+                        className={`h-3.5 w-3.5 text-faint transition-transform duration-200 ${customerDropdownOpen ? "rotate-180" : ""}`}
+                        strokeWidth={2}
+                      />
+                    </span>
+                  </button>
+
+                  {customerDropdownOpen && (
+                    <div className="absolute z-50 mt-1 w-full overflow-hidden rounded-lg border border-line bg-surface shadow-overlay animate-scale-in">
+                      <div className="border-b border-line p-2">
+                        <div className="relative">
+                          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-faint" strokeWidth={2} />
+                          <input
+                            autoFocus
+                            value={customerQuery}
+                            onChange={(e) => setCustomerQuery(e.target.value)}
+                            placeholder="Buscar por nombre, teléfono o email"
+                            className="h-8 w-full rounded-sm border border-line bg-surface-2 pl-8 pr-2 text-[13px] text-ink placeholder:text-faint focus:border-ink focus:outline-none"
+                          />
+                        </div>
+                      </div>
+                      <ul role="listbox" className="max-h-56 overflow-y-auto py-1">
+                        {filteredCustomers.length === 0 ? (
+                          <li className="px-3 py-6 text-center text-[13px] text-muted">
+                            No se encontraron clientes
+                          </li>
+                        ) : (
+                          filteredCustomers.map((cliente) => (
+                            <li key={cliente.id}>
+                              <button
+                                type="button"
+                                role="option"
+                                aria-selected={selectedCustomerId === cliente.id}
+                                onClick={() => {
+                                  setSelectedCustomerId(cliente.id);
+                                  setCustomerDropdownOpen(false);
+                                }}
+                                className={`w-full px-3 py-2 text-left transition-colors duration-200 hover:bg-surface-2 ${
+                                  selectedCustomerId === cliente.id ? "bg-surface-2" : ""
+                                }`}
+                              >
+                                <p className="text-[13px] font-medium text-ink">{cliente.name}</p>
+                                {(cliente.phone || cliente.email) && (
+                                  <p className="mt-0.5 text-[11px] text-muted">
+                                    {cliente.phone || cliente.email}
+                                  </p>
+                                )}
+                              </button>
+                            </li>
+                          ))
+                        )}
+                      </ul>
+                    </div>
                   )}
-                </ul>
-              </div>
-            )}
-          </div>
-        </div>
-                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 p-4 shadow-sm">
-
-          <p className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-3">Ingresar producto</p>
-          <div className="mt-3 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-            <input
-              ref={barcodeInputRef}
-              autoFocus
-              value={barcodeQuery}
-              onChange={(e) => setBarcodeQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  addByBarcode();
-                }
-              }}
-              placeholder="Escanear o ingresar código de barras"
-              autoComplete="off"
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-vixo-500 focus:border-vixo-500 transition-colors"
-              aria-label="Código de barras"
-            />
-            <button
-              type="button"
-              onClick={() => addByBarcode()}
-              className="rounded-lg bg-vixo-500 hover:bg-vixo-600 px-3 py-2 text-white font-medium transition-colors"
-            >
-              Agregar
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Product list */}
-        <div className="lg:col-span-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm">
-          <h3 className="text-lg font-medium text-slate-900 dark:text-slate-50 mb-4">Productos</h3>
-          <p className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-3">Buscar producto</p>
-          <div className="flex mb-3 flex-col sm:flex-row items-stretch sm:items-center gap-2">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-slate-400 dark:text-slate-500" />
-              <input
-                ref={productSearchInputRef}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Buscar producto..."
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50 pl-10 pr-3 py-2 focus:outline-none focus:ring-2 focus:ring-vixo-500 focus:border-vixo-500 transition-colors"
-                aria-label="Buscar producto"
-              />
-            </div>
-            <button
-              onClick={() => setQuery("")}
-              className="rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-2 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-            >
-              Limpiar
-            </button>
-          </div>
-          {isLoading ? (
-            <div className="text-slate-700 dark:text-slate-300">Cargando productos...</div>
-          ) : isError ? (
-            <div className="text-red-600 dark:text-red-400">Error al cargar productos</div>
-          ) : (
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-
-              {filtered.map((p) => {
-                const availableStock = getAvailableStock(p);
-                const hasStock = availableStock > 0;
-
-                return (
-                <div key={p.id} className="flex items-center justify-between p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 hover:border-vixo-300 dark:hover:border-vixo-700 transition-all">
-                  <div>
-                    <div className="font-medium text-slate-900 dark:text-slate-50">{p.name || 'Sin nombre'}</div>
-                    <div className="text-xs text-slate-500 dark:text-slate-400">Cod. producto: {p.code || 'N/A'} · Cod. barras: {p.barcode || 'N/A'}</div>
-                    <div className="text-sm text-slate-600 dark:text-slate-400">Precio: {currencySymbol}{p.price?.toFixed(2) ?? '0.00'} - Stock disponible: {Number.isFinite(availableStock) ? availableStock : '-'}</div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => addProduct(p)}
-                      disabled={!hasStock}
-                      className="rounded-lg bg-vixo-500 hover:bg-vixo-600 px-3 py-1.5 text-white font-medium transition-colors flex items-center gap-1 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
-                      aria-label={`Agregar ${p.name || 'producto'}`}
-                    >
-                      <Plus className="w-4 h-4" />
-                      {hasStock ? 'Añadir' : 'Sin stock'}
-                    </button>
-                  </div>
                 </div>
-                );
-              })}
-              {filtered.length === 0 && <div className="text-slate-700 dark:text-slate-300">No hay productos que coincidan.</div>}
-            </div>
-          )}
+              </div>
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader
+              eyebrow="Catálogo"
+              title="Productos"
+              action={
+                <div className="flex items-center gap-2">
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-faint" strokeWidth={2} />
+                    <input
+                      ref={productSearchInputRef}
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      placeholder="Buscar producto…"
+                      className="h-8 w-44 rounded-md border border-line bg-surface pl-8 pr-2 text-[13px] text-ink placeholder:text-faint transition-colors duration-200 ease-editorial hover:border-line-strong focus:border-ink focus:outline-none sm:w-56"
+                      aria-label="Buscar producto"
+                    />
+                  </div>
+                  {query && (
+                    <Button variant="quiet" size="sm" onClick={() => setQuery("")}>
+                      Limpiar
+                    </Button>
+                  )}
+                </div>
+              }
+            />
+
+            {isLoading ? (
+              <CardBody className="space-y-2">
+                {Array.from({ length: 6 }).map((_, i) => (
+                  <Skeleton key={i} className="h-16 rounded-lg" />
+                ))}
+              </CardBody>
+            ) : isError ? (
+              <EmptyState
+                icon={<TriangleAlert className="h-5 w-5" strokeWidth={2} />}
+                title="No se pudieron cargar los productos"
+                description="Revisa la conexión con el servidor e intenta nuevamente."
+                action={
+                  <Button variant="primary" onClick={() => refetchProductos()}>
+                    Reintentar
+                  </Button>
+                }
+              />
+            ) : filtered.length === 0 ? (
+              <EmptyState
+                icon={<PackageSearch className="h-5 w-5" strokeWidth={2} />}
+                title={query ? "Ningún producto coincide" : "No hay productos cargados"}
+                description={
+                  query
+                    ? "Prueba con otro término de búsqueda o revisa el código del producto."
+                    : "Carga productos en el módulo de inventario para poder venderlos."
+                }
+                action={
+                  query ? (
+                    <Button variant="secondary" onClick={() => setQuery("")}>
+                      Limpiar búsqueda
+                    </Button>
+                  ) : undefined
+                }
+              />
+            ) : (
+              <CardBody>
+                <div className="stagger grid max-h-[30rem] grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
+                  {filtered.map((p, i) => {
+                    const availableStock = getAvailableStock(p);
+                    const hasStock = availableStock > 0;
+
+                    return (
+                      <div
+                        key={p.id}
+                        style={{ ["--index" as string]: Math.min(i, 12) }}
+                        className="flex items-center justify-between gap-3 rounded-lg border border-line bg-surface px-3 py-2.5 transition-all duration-200 ease-editorial hover:border-line-strong hover:shadow-lift"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-[13px] font-medium text-ink">
+                            {p.name || "Sin nombre"}
+                          </p>
+                          <p className="mt-0.5 truncate font-mono text-[11px] text-faint">
+                            {p.code || "—"} · {p.barcode || "sin código de barras"}
+                          </p>
+                          <p className="tabular mt-1 flex items-center gap-2 text-[13px] text-muted">
+                            <span className="font-medium text-ink-2">{formatMoney(p.price ?? 0, currencySymbol)}</span>
+                            <span className="text-faint">·</span>
+                            <span className={hasStock ? "" : "text-pale-red-fg"}>
+                              {Number.isFinite(availableStock) ? `${availableStock} disp.` : "sin control"}
+                            </span>
+                          </p>
+                        </div>
+                        <Button
+                          size="sm"
+                          variant={hasStock ? "secondary" : "ghost"}
+                          onClick={() => addProduct(p)}
+                          disabled={!hasStock}
+                          icon={hasStock ? <Plus className="h-3.5 w-3.5" strokeWidth={2.5} /> : undefined}
+                          aria-label={`Agregar ${p.name || "producto"}`}
+                        >
+                          {hasStock ? "Añadir" : "Sin stock"}
+                        </Button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </CardBody>
+            )}
+          </Card>
         </div>
 
-        {/* Cart */}
-        <aside className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm">
-          <h3 className="text-lg font-medium text-slate-900 dark:text-slate-50 mb-4 flex items-center gap-2">
-            <ShoppingCart className="w-5 h-5" />
-            Carrito
-          </h3>
+        <aside className="lg:sticky lg:top-20 lg:self-start">
+          <Card className="overflow-hidden">
+            <CardHeader
+              eyebrow="Venta en curso"
+              title="Carrito"
+              action={
+                items.length > 0 ? (
+                  <Badge tone="neutral">
+                    {items.reduce((acc, i) => acc + i.cantidad, 0)} art.
+                  </Badge>
+                ) : undefined
+              }
+            />
 
-          <div className="mb-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 p-3">
-            <p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">Cliente</p>
-            <p className="mt-1 font-medium text-slate-900 dark:text-slate-50">
-              {selectedCustomer?.name || "Selecciona un cliente"}
-            </p>
-            {(selectedCustomer?.phone || selectedCustomer?.email) && (
-              <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-                {selectedCustomer.phone || selectedCustomer.email}
+            <div className="border-b border-line px-5 py-3">
+              <p className="eyebrow mb-1">Cliente</p>
+              <p className="truncate text-[13px] font-medium text-ink">
+                {selectedCustomer?.name || <span className="font-normal text-faint">Sin seleccionar</span>}
               </p>
-            )}
-          </div>
-
-          {items.length === 0 ? (
-            <p className="text-slate-600 dark:text-slate-400">No hay productos en el carrito</p>
-          ) : (
-            <ul className="space-y-3">
-              {items.map((it, idx) => (
-                <li key={it.id} className="flex items-center justify-between">
-                  <div className="max-w-[55%]">
-                    <div className="font-medium text-slate-900 dark:text-slate-50">{it.name || 'Sin nombre'}</div>
-                    <div className="text-sm text-slate-600 dark:text-slate-400">{currencySymbol}{it.price?.toFixed(2) ?? '0.00'}</div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => updateQty(idx, it.cantidad - 1)}
-                      className="px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                      aria-label={`Disminuir cantidad de ${it.name || 'producto'}`}
-                    >
-                      <Minus className="w-3 h-3" />
-                    </button>
-                    <input
-                      type="number"
-                      value={it.cantidad}
-                      onChange={(e) => updateQty(idx, Number(e.target.value))}
-                      className="w-16 text-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50 p-1 focus:ring-2 focus:ring-vixo-500"
-                      min={1}
-                      aria-label={`Cantidad de ${it.name || 'producto'}`}
-                    />
-                    <button
-                      onClick={() => updateQty(idx, it.cantidad + 1)}
-                      className="px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                      aria-label={`Aumentar cantidad de ${it.name || 'producto'}`}
-                    >
-                      <Plus className="w-3 h-3" />
-                    </button>
-                    <button
-                      onClick={() => removeItem(idx)}
-                      className="ml-2 text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 transition-colors"
-                      aria-label={`Eliminar ${it.name || 'producto'}`}
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-
-          <div className="border-t border-slate-200 dark:border-slate-800 mt-4 pt-4 space-y-2">
-            <div className="flex justify-between text-slate-700 dark:text-slate-300">
-              <span>Subtotal</span>
-              <span>{currencySymbol}{total.toFixed(2)}</span>
-            </div>
-            <div className="flex justify-between text-slate-700 dark:text-slate-300">
-              <span>{taxName} ({taxRate}%)</span>
-              <span>{currencySymbol}{taxAmount.toFixed(2)}</span>
-            </div>
-            <div className="flex justify-between font-bold text-slate-900 dark:text-slate-50 text-lg">
-              <span>Total</span>
-              <span>{currencySymbol}{grandTotal.toFixed(2)}</span>
-            </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400">Moneda: {currencyName}</p>
-
-            <div>
-              <p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Metodo de pago</p>
-              <select
-                ref={paymentSelectRef}
-                value={paymentMethod}
-                onChange={(e) => setPaymentMethod(e.target.value as "CASH" | "TRANSFER" | "CARD")}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50 px-3 py-2 text-sm"
-              >
-                <option value="CASH">Efectivo</option>
-                <option value="TRANSFER">Transferencia</option>
-                <option value="CARD">Tarjeta</option>
-              </select>
-            </div>
-
-            <div className="flex gap-2 pt-2">
-              <button
-                onClick={cobrar}
-                disabled={registrar.isPending || !selectedCustomer}
-                className="flex-1 rounded-lg bg-vixo-500 hover:bg-vixo-600 active:bg-vixo-700 px-4 py-2.5 text-white font-medium shadow-sm disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 transition-colors"
-              >
-                <CreditCard className="w-4 h-4" />
-                {registrar.isPending ? "Procesando..." : "Cobrar"}
-              </button>
-              {lastInvoice && (
-                <button
-                  onClick={() => printInvoice(lastInvoice)}
-                  className="rounded-lg border border-vixo-500 px-4 py-2.5 text-vixo-600 dark:text-vixo-400 hover:bg-vixo-50 dark:hover:bg-vixo-950/40 transition-colors"
-                  type="button"
-                >
-                  Imprimir factura
-                </button>
+              {(selectedCustomer?.phone || selectedCustomer?.email) && (
+                <p className="mt-0.5 truncate text-[11px] text-muted">
+                  {selectedCustomer.phone || selectedCustomer.email}
+                </p>
               )}
-              <button
-                onClick={() => setItems([])}
-                className="rounded-lg border border-red-500 dark:border-red-600 px-4 py-2.5 text-red-600 dark:text-red-400 hover:bg-red-500 hover:text-white dark:hover:bg-red-600 transition-colors"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
             </div>
-          </div>
+
+            {items.length === 0 ? (
+              <EmptyState
+                icon={<ShoppingCart className="h-5 w-5" strokeWidth={2} />}
+                title="Carrito vacío"
+                description="Escanea un código de barras o añade un producto del catálogo."
+                className="py-10"
+              />
+            ) : (
+              <ul className="max-h-72 divide-y divide-line overflow-y-auto">
+                {items.map((it, idx) => (
+                  <li key={it.id} className="px-5 py-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink">
+                        {it.name || "Sin nombre"}
+                      </p>
+                      <button
+                        onClick={() => removeItem(idx)}
+                        className="shrink-0 rounded-sm p-1 text-faint transition-colors duration-200 hover:text-pale-red-fg"
+                        aria-label={`Eliminar ${it.name || "producto"}`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" strokeWidth={2} />
+                      </button>
+                    </div>
+
+                    <div className="mt-2 flex items-center justify-between gap-2">
+                      <div className="flex items-center">
+                        <button
+                          onClick={() => updateQty(idx, it.cantidad - 1)}
+                          className="flex h-7 w-7 items-center justify-center rounded-l-sm border border-line text-ink-2 transition-colors duration-200 hover:bg-surface-2"
+                          aria-label={`Disminuir cantidad de ${it.name || "producto"}`}
+                        >
+                          <Minus className="h-3 w-3" strokeWidth={2.5} />
+                        </button>
+                        <input
+                          type="number"
+                          value={it.cantidad}
+                          onChange={(e) => updateQty(idx, Number(e.target.value))}
+                          className="tabular h-7 w-11 border-y border-line bg-surface text-center text-[13px] text-ink focus:border-ink focus:outline-none"
+                          min={1}
+                          aria-label={`Cantidad de ${it.name || "producto"}`}
+                        />
+                        <button
+                          onClick={() => updateQty(idx, it.cantidad + 1)}
+                          className="flex h-7 w-7 items-center justify-center rounded-r-sm border border-line text-ink-2 transition-colors duration-200 hover:bg-surface-2"
+                          aria-label={`Aumentar cantidad de ${it.name || "producto"}`}
+                        >
+                          <Plus className="h-3 w-3" strokeWidth={2.5} />
+                        </button>
+                      </div>
+
+                      <div className="text-right">
+                        <p className="tabular text-[13px] font-medium text-ink">
+                          {formatMoney(it.cantidad * (it.price ?? 0), currencySymbol)}
+                        </p>
+                        <p className="tabular text-[11px] text-faint">
+                          {formatMoney(it.price ?? 0, currencySymbol)} c/u
+                        </p>
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <div className="space-y-2 border-t border-line bg-surface-2 px-5 py-4">
+              <div className="flex justify-between text-[13px] text-muted">
+                <span>Subtotal</span>
+                <span className="tabular text-ink-2">{formatMoney(total, currencySymbol)}</span>
+              </div>
+              <div className="flex justify-between text-[13px] text-muted">
+                <span>
+                  {taxName} <span className="tabular">({taxRate}%)</span>
+                </span>
+                <span className="tabular text-ink-2">{formatMoney(taxAmount, currencySymbol)}</span>
+              </div>
+              <div className="flex items-baseline justify-between border-t border-line pt-2.5">
+                <span className="eyebrow">Total</span>
+                <span className="tabular text-[1.5rem] font-semibold leading-none tracking-[-0.03em] text-ink">
+                  {formatMoney(grandTotal, currencySymbol)}
+                </span>
+              </div>
+              <p className="text-[11px] text-faint">Moneda: {currencyName}</p>
+            </div>
+
+            {/* Método de pago: control segmentado, más rápido que un select */}
+            <div className="border-t border-line px-5 py-4">
+              <p className="eyebrow mb-2">Método de pago</p>
+              <div
+                role="radiogroup"
+                aria-label="Método de pago"
+                className="grid grid-cols-3 gap-1 rounded-md border border-line bg-surface-2 p-1"
+              >
+                {PAYMENT_METHODS.map((method, i) => (
+                  <button
+                    key={method.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={paymentMethod === method.value}
+                    onClick={() => setPaymentMethod(method.value)}
+                    title={`Ctrl+${i + 1}`}
+                    className={`flex h-8 items-center justify-center gap-1.5 rounded-sm text-[13px] font-medium transition-all duration-200 ease-editorial ${
+                      paymentMethod === method.value
+                        ? "bg-surface text-ink shadow-sm"
+                        : "text-muted hover:text-ink"
+                    }`}
+                  >
+                    <method.Icon className="h-3.5 w-3.5" strokeWidth={2} />
+                    {method.label}
+                  </button>
+                ))}
+              </div>
+
+              {!selectedCustomer && items.length > 0 && (
+                <p className="mt-3 text-[13px] text-pale-red-fg">
+                  Selecciona un cliente para poder cobrar.
+                </p>
+              )}
+
+              <div className="mt-3 flex gap-2">
+                <Button
+                  variant="primary"
+                  size="lg"
+                  onClick={cobrar}
+                  disabled={registrar.isPending || !selectedCustomer || items.length === 0}
+                  className="flex-1"
+                  icon={<CreditCard className="h-4 w-4" strokeWidth={2} />}
+                >
+                  {registrar.isPending ? "Procesando…" : "Cobrar"}
+                </Button>
+                <Button
+                  variant="danger"
+                  size="lg"
+                  onClick={() => setItems([])}
+                  disabled={items.length === 0}
+                  aria-label="Vaciar carrito"
+                >
+                  <Trash2 className="h-4 w-4" strokeWidth={2} />
+                </Button>
+              </div>
+
+              {lastInvoice && (
+                <Button
+                  variant="secondary"
+                  fullWidth
+                  onClick={() => printInvoice(lastInvoice)}
+                  className="mt-2"
+                  icon={<Printer className="h-3.5 w-3.5" strokeWidth={2} />}
+                >
+                  Imprimir última factura
+                </Button>
+              )}
+            </div>
+          </Card>
         </aside>
       </div>
-      
-      {chargeModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="charge-modal-title"
-        >
-          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-sm mx-4 overflow-hidden">
-            <div className="bg-vixo-500 px-6 py-4">
-              <div className="flex items-center gap-3">
-                <CreditCard className="w-6 h-6 text-white" />
-                <h2 id="charge-modal-title" className="text-lg font-semibold text-white">Confirmar cobro</h2>
-              </div>
-            </div>
-            <div className="px-6 py-4 space-y-1">
-              <div className="flex justify-between items-center py-2.5 border-b border-slate-100 dark:border-slate-800">
-                <span className="text-sm text-slate-500 dark:text-slate-400">Cliente</span>
-                <span className="text-sm font-medium text-slate-900 dark:text-slate-50 text-right">{selectedCustomer?.name || "Cliente no seleccionado"}</span>
-              </div>
-              <div className="flex justify-between items-center py-2.5 border-b border-slate-100 dark:border-slate-800">
-                <span className="text-sm text-slate-500 dark:text-slate-400">Productos</span>
-                <span className="text-sm font-medium text-slate-900 dark:text-slate-50">{items.reduce((acc, item) => acc + item.cantidad, 0)}</span>
-              </div>
-              <div className="flex justify-between items-center py-2.5 border-b border-slate-100 dark:border-slate-800">
-                <span className="text-sm text-slate-500 dark:text-slate-400">Total</span>
-                <span className="text-xl font-bold text-slate-900 dark:text-slate-50">{formatMoney(grandTotal)}</span>
-              </div>
-              <div className="flex justify-between items-center py-2.5">
-                <span className="text-sm text-slate-500 dark:text-slate-400">Metodo de pago</span>
-                <span className="text-sm font-medium text-slate-900 dark:text-slate-50">{paymentMethodLabel(paymentMethod)}</span>
-              </div>
-            </div>
-            <p className="px-6 pb-3 text-sm text-slate-600 dark:text-slate-400">Deseas continuar con el cobro?</p>
-            <div className="px-6 pb-6 flex gap-3">
-              <button
-                type="button"
-                onClick={() => handleConfirmModal(false)}
-                className="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 px-4 py-2.5 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium transition-colors"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                autoFocus
-                onClick={() => handleConfirmModal(true)}
-                className="flex-1 rounded-lg bg-vixo-500 hover:bg-vixo-600 active:bg-vixo-700 px-4 py-2.5 text-white font-medium shadow-sm transition-colors flex items-center justify-center gap-2"
-              >
-                <CreditCard className="w-4 h-4" />
-                Confirmar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
-        <OpenShiftDialog
-          isOpen={openShiftDialogOpen}
-          onOpenChange={setOpenShiftDialogOpen}
-          currencySymbol={currencySymbol}
-        />
-      
-        <CloseShiftDialog
-          isOpen={closeShiftDialogOpen}
-          onOpenChange={setCloseShiftDialogOpen}
-          shift={currentShift || null}
-          currencySymbol={currencySymbol}
-        />
+      <Modal
+        open={chargeModalOpen}
+        onClose={() => handleConfirmModal(false)}
+        eyebrow="Confirmación"
+        title="Confirmar cobro"
+        footer={
+          <>
+            <Button variant="secondary" className="flex-1" onClick={() => handleConfirmModal(false)}>
+              Cancelar
+            </Button>
+            <Button
+              variant="primary"
+              className="flex-1"
+              autoFocus
+              onClick={() => handleConfirmModal(true)}
+              icon={<CreditCard className="h-4 w-4" strokeWidth={2} />}
+            >
+              Confirmar
+            </Button>
+          </>
+        }
+      >
+        <dl className="divide-y divide-line">
+          <div className="flex items-baseline justify-between gap-4 py-2.5">
+            <dt className="text-[13px] text-muted">Cliente</dt>
+            <dd className="text-right text-[13px] font-medium text-ink">
+              {selectedCustomer?.name || "Sin seleccionar"}
+            </dd>
+          </div>
+          <div className="flex items-baseline justify-between gap-4 py-2.5">
+            <dt className="text-[13px] text-muted">Artículos</dt>
+            <dd className="tabular text-[13px] font-medium text-ink">
+              {items.reduce((acc, item) => acc + item.cantidad, 0)}
+            </dd>
+          </div>
+          <div className="flex items-baseline justify-between gap-4 py-2.5">
+            <dt className="text-[13px] text-muted">Método de pago</dt>
+            <dd className="text-[13px] font-medium text-ink">{paymentMethodLabel(paymentMethod)}</dd>
+          </div>
+          <div className="flex items-baseline justify-between gap-4 py-3">
+            <dt className="eyebrow">Total</dt>
+            <dd className="tabular text-[1.5rem] font-semibold leading-none tracking-[-0.03em] text-ink">
+              {formatMoney(grandTotal, currencySymbol)}
+            </dd>
+          </div>
+        </dl>
+      </Modal>
+
+      <OpenShiftDialog
+        isOpen={openShiftDialogOpen}
+        onOpenChange={setOpenShiftDialogOpen}
+        currencySymbol={currencySymbol}
+      />
+
+      <CloseShiftDialog
+        isOpen={closeShiftDialogOpen}
+        onOpenChange={setCloseShiftDialogOpen}
+        shift={currentShift || null}
+        currencySymbol={currencySymbol}
+      />
     </div>
   );
 }

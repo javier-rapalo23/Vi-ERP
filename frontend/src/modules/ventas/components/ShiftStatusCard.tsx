@@ -1,5 +1,9 @@
 import type { Shift } from "../services/shifts.api";
-import { Clock, AlertCircle } from "lucide-react";
+import { Clock, TriangleAlert } from "lucide-react";
+import Button from "@/shared/components/ui/Button";
+import Badge from "@/shared/components/ui/Badge";
+import Skeleton from "@/shared/components/ui/Skeleton";
+import { formatMoney } from "@/shared/lib/format";
 
 interface ShiftStatusCardProps {
   shift: Shift | null | undefined;
@@ -16,75 +20,77 @@ export default function ShiftStatusCard({
   onCloseClick,
   currencySymbol = "$",
 }: ShiftStatusCardProps) {
-
   if (isLoading) {
     return (
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 p-4 shadow-sm animate-pulse">
-        <div className="h-6 bg-slate-200 dark:bg-slate-700 rounded w-1/3 mb-2"></div>
-        <div className="h-8 bg-slate-200 dark:bg-slate-700 rounded w-1/2"></div>
+      <div className="rounded-xl border border-line bg-surface px-5 py-4">
+        <Skeleton className="mb-2 h-3 w-28" />
+        <Skeleton className="h-6 w-40" />
       </div>
     );
   }
 
+  // Sin turno: la acción es lo urgente, así que domina la fila.
   if (!shift) {
     return (
-      <div className="rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 p-4 shadow-sm flex items-start justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-pale-yellow-fg/20 bg-pale-yellow-bg px-5 py-4">
         <div className="flex items-start gap-3">
-          <AlertCircle className="w-5 h-5 text-amber-600 dark:text-amber-400 mt-0.5 flex-shrink-0" />
+          <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-pale-yellow-fg" strokeWidth={2} />
           <div>
-            <p className="font-semibold text-amber-900 dark:text-amber-100">
-              No hay turno abierto
-            </p>
-            <p className="text-sm text-amber-800 dark:text-amber-200">
-              Abre un turno para comenzar a vender
+            <p className="text-sm font-medium text-pale-yellow-fg">No hay turno abierto</p>
+            <p className="mt-0.5 text-[13px] text-pale-yellow-fg/80">
+              Abre la caja para poder registrar ventas.
             </p>
           </div>
         </div>
-        <button
-          onClick={onOpenClick}
-          className="rounded-lg bg-amber-600 hover:bg-amber-700 px-4 py-2 text-sm font-medium text-white whitespace-nowrap transition-colors"
-        >
-          Abrir Caja
-        </button>
+        <Button variant="primary" onClick={onOpenClick}>
+          Abrir caja
+        </Button>
       </div>
     );
   }
 
   return (
-    <div className="rounded-xl border border-green-200 dark:border-green-800 bg-gradient-to-br from-green-50 to-green-100/50 dark:from-green-900/20 dark:to-green-800/10 p-4 shadow-sm">
-      <div className="flex items-center justify-between mb-3">
-        <div className="flex items-center gap-2">
-          <div className="w-2.5 h-2.5 bg-green-500 rounded-full animate-pulse"></div>
-          <p className="text-sm font-semibold text-green-700 dark:text-green-300">
-            Turno Abierto
-          </p>
+    <div className="rounded-xl border border-line bg-surface px-5 py-4">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <span className="relative flex h-1.5 w-1.5" aria-hidden="true">
+            <span className="absolute inline-flex h-full w-full rounded-full bg-accent opacity-60" />
+            <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-accent" />
+          </span>
+          <Badge tone="green">Turno abierto</Badge>
+          {shift.user?.name && (
+            <span className="text-[13px] text-muted">{shift.user.name}</span>
+          )}
         </div>
-        <button
-          onClick={onCloseClick}
-          className="rounded-lg bg-red-600 hover:bg-red-700 px-3 py-1.5 text-xs font-medium text-white transition-colors"
-        >
-          Cerrar
-        </button>
+        <Button variant="danger" size="sm" onClick={onCloseClick}>
+          Cerrar caja
+        </Button>
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-3 border-t border-line pt-4 sm:grid-cols-3">
         <div>
-          <p className="text-xs text-green-600 dark:text-green-400">Monto de apertura</p>
-          <p className="text-lg font-bold text-green-900 dark:text-green-100">
-            {currencySymbol}{shift.openingAmount.toFixed(2)}
-          </p>
+          <dt className="eyebrow mb-1">Monto de apertura</dt>
+          <dd className="tabular text-lg font-semibold leading-none tracking-[-0.02em] text-ink">
+            {formatMoney(shift.openingAmount, currencySymbol)}
+          </dd>
         </div>
         <div>
-          <p className="text-xs text-green-600 dark:text-green-400">Hora de inicio</p>
-          <p className="text-sm font-medium text-green-900 dark:text-green-100 flex items-center gap-1">
-            <Clock className="w-3.5 h-3.5" />
+          <dt className="eyebrow mb-1">Hora de inicio</dt>
+          <dd className="tabular flex items-center gap-1.5 text-lg font-semibold leading-none tracking-[-0.02em] text-ink">
+            <Clock className="h-3.5 w-3.5 text-faint" strokeWidth={2} />
             {new Date(shift.openedAt).toLocaleTimeString("es-HN", {
               hour: "2-digit",
               minute: "2-digit",
             })}
-          </p>
+          </dd>
         </div>
-      </div>
+        <div>
+          <dt className="eyebrow mb-1">Ventas del turno</dt>
+          <dd className="tabular text-lg font-semibold leading-none tracking-[-0.02em] text-ink">
+            {shift.sales?.length ?? 0}
+          </dd>
+        </div>
+      </dl>
     </div>
   );
 }

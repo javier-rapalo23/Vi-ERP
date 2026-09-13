@@ -1,162 +1,153 @@
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
 import type { DashboardData } from "../services/dashboard.api";
-import { AlertTriangle, Wallet, TrendingDown, DollarSign } from "lucide-react";
+import { TriangleAlert, Wallet, Scale, DollarSign, Users } from "lucide-react";
+import { Card, CardHeader, CardBody } from "@/shared/components/ui/Card";
+import StatTile from "@/shared/components/ui/StatTile";
+import Badge from "@/shared/components/ui/Badge";
+import EmptyState from "@/shared/components/ui/EmptyState";
+import { formatMoney, formatCount } from "@/shared/lib/format";
+import { useChartTheme } from "@/shared/lib/chart";
+
+/** Margen estimado por defecto mientras no exista costo real por línea de venta. */
+const ESTIMATED_MARGIN_RATE = 0.25;
 
 export function ContadorDashboard({ data, currencySymbol }: { data: DashboardData; currencySymbol: string }) {
-  const metrics = data.metrics;
+  const m = data.metrics;
+  const chart = useChartTheme();
 
-  // Calcular márgenes y flujo
-  const totalSalesValue = metrics.salesTotal;
-  const netMargin = (totalSalesValue * 0.25); // Asumiendo margen del 25%
-  const cashFlow = totalSalesValue - metrics.accountsPayableBalance;
+  const netMargin = m.salesTotal * ESTIMATED_MARGIN_RATE;
+  const cashFlow = m.salesTotal - m.accountsPayableBalance;
+  const netPosition = m.accountsReceivableBalance - m.accountsPayableBalance;
+
+  const summary = [
+    { label: "Activos corrientes (CxC)", value: formatMoney(m.accountsReceivableBalance, currencySymbol) },
+    { label: "Pasivos corrientes (CxP)", value: formatMoney(m.accountsPayableBalance, currencySymbol) },
+    { label: "Posición neta", value: formatMoney(netPosition, currencySymbol) },
+    { label: "Ticket promedio", value: formatMoney(m.averageTicket, currencySymbol) },
+    { label: "Volumen de transacciones", value: formatCount(m.salesCount) },
+  ];
 
   return (
-    <div className="space-y-6">
-      {/* Métricas financieras */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white p-4 rounded-lg border border-gray-200">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-gray-600">Ventas Totales</p>
-              <p className="text-2xl font-bold text-gray-900">
-                {currencySymbol}{totalSalesValue.toLocaleString("es-AR", {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-                })}
-              </p>
-              <p className="text-xs text-gray-500 mt-1">{metrics.salesCount} transacciones</p>
-            </div>
-            <DollarSign className="w-10 h-10 text-green-500" />
-          </div>
+    <div className="space-y-8">
+      <section>
+        <h2 className="eyebrow mb-3">Posición financiera</h2>
+        <div className="stagger grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <StatTile
+            label="Ventas totales"
+            value={formatMoney(m.salesTotal, currencySymbol)}
+            meta={`${formatCount(m.salesCount)} transacciones`}
+            icon={<DollarSign className="h-4 w-4" strokeWidth={2} />}
+          />
+          <StatTile
+            label="Margen neto estimado"
+            value={formatMoney(netMargin, currencySymbol)}
+            meta={`Estimado al ${ESTIMATED_MARGIN_RATE * 100}% — no usa costo real`}
+            icon={<Scale className="h-4 w-4" strokeWidth={2} />}
+          />
+          <StatTile
+            label="Flujo de caja"
+            value={formatMoney(cashFlow, currencySymbol)}
+            meta="Ventas menos cuentas por pagar"
+            tone={cashFlow < 0 ? "red" : "neutral"}
+            icon={<Wallet className="h-4 w-4" strokeWidth={2} />}
+          />
+          <StatTile
+            label="Clientes activos"
+            value={formatCount(m.customersCount)}
+            meta="Con ventas registradas"
+            icon={<Users className="h-4 w-4" strokeWidth={2} />}
+          />
         </div>
+      </section>
 
-        <div className="bg-white p-4 rounded-lg border border-gray-200">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-gray-600">Margen Neto Estimado</p>
-              <p className="text-2xl font-bold text-gray-900">
-                {currencySymbol}{netMargin.toLocaleString("es-AR", {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-                })}
-              </p>
-              <p className="text-xs text-gray-500 mt-1">~25% de ventas</p>
-            </div>
-            <TrendingDown className="w-10 h-10 text-blue-500" />
-          </div>
-        </div>
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <Card>
+          <CardHeader
+            eyebrow="Por cobrar"
+            title="Cuentas por cobrar"
+            action={
+              data.alerts.expiredDebts > 0 ? (
+                <Badge tone="red">{formatCount(data.alerts.expiredDebts)} vencidas</Badge>
+              ) : undefined
+            }
+          />
+          <CardBody>
+            <p className="tabular text-[2rem] font-semibold leading-none tracking-[-0.03em] text-ink">
+              {formatMoney(m.accountsReceivableBalance, currencySymbol)}
+            </p>
+            <p className="mt-2 text-[13px] text-muted">Deudas de clientes pendientes de cobro</p>
+            {data.alerts.expiredDebts > 0 && (
+              <div className="mt-4 flex items-start gap-2 rounded-lg border border-pale-red-fg/20 bg-pale-red-bg px-3 py-2.5">
+                <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-pale-red-fg" strokeWidth={2} />
+                <p className="text-[13px] text-pale-red-fg">
+                  {formatCount(data.alerts.expiredDebts)} cuenta(s) superaron su fecha de vencimiento.
+                </p>
+              </div>
+            )}
+          </CardBody>
+        </Card>
 
-        <div className="bg-white p-4 rounded-lg border border-gray-200">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-gray-600">Flujo de Caja</p>
-              <p className="text-2xl font-bold text-gray-900">
-                {currencySymbol}{cashFlow.toLocaleString("es-AR", {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-                })}
-              </p>
-              <p className="text-xs text-gray-500 mt-1">Ventas - Deudas</p>
+        <Card>
+          <CardHeader eyebrow="Por pagar" title="Cuentas por pagar" />
+          <CardBody>
+            <p className="tabular text-[2rem] font-semibold leading-none tracking-[-0.03em] text-ink">
+              {formatMoney(m.accountsPayableBalance, currencySymbol)}
+            </p>
+            <p className="mt-2 text-[13px] text-muted">Deudas con proveedores pendientes de pago</p>
+            <div className="mt-4 flex items-baseline justify-between border-t border-line pt-3">
+              <span className="eyebrow">Posición neta</span>
+              <span
+                className={`tabular text-sm font-medium ${netPosition < 0 ? "text-pale-red-fg" : "text-ink"}`}
+              >
+                {formatMoney(netPosition, currencySymbol)}
+              </span>
             </div>
-            <Wallet className="w-10 h-10 text-purple-500" />
-          </div>
-        </div>
+          </CardBody>
+        </Card>
+      </section>
 
-        <div className="bg-white p-4 rounded-lg border border-gray-200">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-gray-600">Clientes Activos</p>
-              <p className="text-2xl font-bold text-gray-900">{metrics.customersCount}</p>
-              <p className="text-xs text-gray-500 mt-1">Con ventas</p>
-            </div>
-            <TrendingDown className="w-10 h-10 text-orange-500" />
-          </div>
-        </div>
-      </div>
-
-      {/* CxC y CxP */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="bg-orange-50 border border-orange-200 p-6 rounded-lg">
-          <h3 className="text-lg font-semibold text-orange-900 mb-2">Cuentas por Cobrar (CxC)</h3>
-          <p className="text-3xl font-bold text-orange-600 mb-2">
-            {currencySymbol}{metrics.accountsReceivableBalance.toLocaleString("es-AR", {
-              minimumFractionDigits: 2,
-              maximumFractionDigits: 2,
-            })}
-          </p>
-          <p className="text-sm text-orange-700">
-            Deudas con clientes por cobrar
-          </p>
-          {data.alerts.expiredDebts > 0 && (
-            <div className="mt-3 p-2 bg-red-100 border border-red-200 rounded text-red-800 text-sm">
-              <AlertTriangle className="w-4 h-4 inline mr-1" />
-              {data.alerts.expiredDebts} CxC vencida(s)
-            </div>
+      <Card>
+        <CardHeader eyebrow="Tendencia" title="Ventas y transacciones — últimos 7 días" />
+        <CardBody>
+          {data.salesLast7Days.length === 0 ? (
+            <EmptyState title="Sin movimientos en el período" className="py-10" />
+          ) : (
+            <ResponsiveContainer width="100%" height={280}>
+              <LineChart data={data.salesLast7Days} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
+                <CartesianGrid stroke={chart.grid} strokeDasharray="2 4" vertical={false} />
+                <XAxis dataKey="date" {...chart.axisProps} />
+                <YAxis yAxisId="left" {...chart.axisProps} />
+                <YAxis yAxisId="right" orientation="right" {...chart.axisProps} />
+                <Tooltip {...chart.tooltip} />
+                <Legend
+                  iconType="plainline"
+                  wrapperStyle={{ fontSize: 12, paddingTop: 12, color: chart.axis }}
+                />
+                <Line
+                  yAxisId="left" type="monotone" dataKey="sales" name="Ingresos"
+                  stroke={chart.series[0]} strokeWidth={2} dot={false} activeDot={{ r: 3.5, strokeWidth: 0 }}
+                />
+                <Line
+                  yAxisId="right" type="monotone" dataKey="count" name="Transacciones"
+                  stroke={chart.series[1]} strokeWidth={1.5} strokeDasharray="4 3" dot={false}
+                />
+              </LineChart>
+            </ResponsiveContainer>
           )}
-        </div>
+        </CardBody>
+      </Card>
 
-        <div className="bg-red-50 border border-red-200 p-6 rounded-lg">
-          <h3 className="text-lg font-semibold text-red-900 mb-2">Cuentas por Pagar (CxP)</h3>
-          <p className="text-3xl font-bold text-red-600 mb-2">
-            {currencySymbol}{metrics.accountsPayableBalance.toLocaleString("es-AR", {
-              minimumFractionDigits: 2,
-              maximumFractionDigits: 2,
-            })}
-          </p>
-          <p className="text-sm text-red-700">
-            Deudas con proveedores por pagar
-          </p>
-          <p className="text-sm text-red-600 mt-2">
-            Diferencia: {currencySymbol}{(metrics.accountsReceivableBalance - metrics.accountsPayableBalance).toLocaleString("es-AR", {
-              minimumFractionDigits: 2,
-              maximumFractionDigits: 2,
-            })}
-          </p>
-        </div>
-      </div>
-
-      {/* Tendencia de ventas e ingresos */}
-      <div className="bg-white p-6 rounded-lg border border-gray-200">
-        <h3 className="text-lg font-semibold text-gray-900 mb-4">Tendencia de Ventas - Últimos 7 Días</h3>
-        <ResponsiveContainer width="100%" height={300}>
-          <LineChart data={data.salesLast7Days}>
-            <CartesianGrid strokeDasharray="3 3" />
-            <XAxis dataKey="date" />
-            <YAxis yAxisId="left" label={{ value: "Ventas ($)", angle: -90, position: "insideLeft" }} />
-            <YAxis yAxisId="right" orientation="right" label={{ value: "Transacciones", angle: 90, position: "insideRight" }} />
-            <Tooltip />
-            <Legend />
-            <Line
-              yAxisId="left"
-              type="monotone"
-              dataKey="sales"
-              stroke="#f97316"
-              name="Ingresos ($)"
-              strokeWidth={2}
-            />
-            <Line
-              yAxisId="right"
-              type="monotone"
-              dataKey="count"
-              stroke="#3b82f6"
-              name="Transacciones"
-              strokeWidth={2}
-            />
-          </LineChart>
-        </ResponsiveContainer>
-      </div>
-
-      {/* Resumen de puntos clave */}
-      <div className="bg-blue-50 border border-blue-200 p-6 rounded-lg">
-        <h3 className="text-lg font-semibold text-blue-900 mb-4">Resumen Financiero</h3>
-        <div className="space-y-2 text-sm text-blue-800">
-          <p>✓ Activos corrientes (CxC): {currencySymbol}{metrics.accountsReceivableBalance.toLocaleString("es-AR", { maximumFractionDigits: 2 })}</p>
-          <p>✓ Pasivos corrientes (CxP): {currencySymbol}{metrics.accountsPayableBalance.toLocaleString("es-AR", { maximumFractionDigits: 2 })}</p>
-          <p>✓ Posición neta: {currencySymbol}{(metrics.accountsReceivableBalance - metrics.accountsPayableBalance).toLocaleString("es-AR", { maximumFractionDigits: 2 })}</p>
-          <p>✓ Ticket promedio: {currencySymbol}{metrics.averageTicket.toLocaleString("es-AR", { maximumFractionDigits: 2 })}</p>
-          <p>✓ Volumen de transacciones: {metrics.salesCount}</p>
-        </div>
-      </div>
+      <Card>
+        <CardHeader eyebrow="Cierre" title="Resumen financiero" />
+        <dl className="divide-y divide-line">
+          {summary.map((row) => (
+            <div key={row.label} className="flex items-baseline justify-between gap-4 px-5 py-3">
+              <dt className="text-[13px] text-muted">{row.label}</dt>
+              <dd className="tabular text-sm font-medium text-ink">{row.value}</dd>
+            </div>
+          ))}
+        </dl>
+      </Card>
     </div>
   );
 }
