@@ -35,11 +35,11 @@ export default {
 
         /**
          * PUENTE DE COMPATIBILIDAD — en proceso de retiro.
-         * Las 24 páginas aún no migradas (inventario, compras, ventas,
-         * mantenimientos) siguen usando clases `vixo-*`. La escala se mantiene
-         * para que no pierdan el color, pero retonalizada al verde salvia
-         * desaturado del sistema editorial en lugar del #22C55E original.
-         * Al migrar cada página a los tokens semánticos, eliminar este bloque.
+         * Solo quedan sin migrar las 4 páginas de `inventario`, que aún usan
+         * clases `vixo-*`. La escala se mantiene para que no pierdan el color,
+         * pero retonalizada al verde salvia desaturado del sistema editorial en
+         * lugar del #22C55E original.
+         * Al migrar inventario a los tokens semánticos, eliminar este bloque.
          */
         vixo: {
           50: '#F5F8F4',

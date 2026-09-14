@@ -1,7 +1,12 @@
 import { useState } from "react";
 import { useCloseShift, type Shift } from "../services/shifts.api";
 import { toast } from "sonner";
-import { X, CheckCircle, TrendingUp, TrendingDown } from "lucide-react";
+import { CheckCircle, TrendingUp, TrendingDown } from "lucide-react";
+import { formatMoney } from "@/shared/lib/format";
+import Modal from "@/shared/components/ui/Modal";
+import Button from "@/shared/components/ui/Button";
+import Input from "@/shared/components/ui/Input";
+import Textarea from "@/shared/components/ui/Textarea";
 
 interface CloseShiftDialogProps {
   isOpen: boolean;
@@ -21,6 +26,8 @@ export default function CloseShiftDialog({
   const { mutate: closeShift, isPending } = useCloseShift();
 
   if (!shift || !isOpen) return null;
+
+  const fmt = (n: number) => formatMoney(n, currencySymbol);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -51,161 +58,120 @@ export default function CloseShiftDialog({
     );
   };
 
-  // Calculate expected amount based on existing sales in shift
+  // El monto esperado se deriva de las ventas ya registradas en el turno
   const totalSales = shift.sales?.reduce((acc, sale) => acc + Number(sale.total || 0), 0) || 0;
   const expectedAmount = shift.openingAmount + totalSales;
   const closingAmountNum = parseFloat(closingAmount) || 0;
   const variance = closingAmountNum - expectedAmount;
 
+  const varianceView =
+    variance === 0
+      ? {
+          label: "Cuadratura perfecta",
+          Icon: CheckCircle,
+          box: "border-pale-green-fg/20 bg-pale-green-bg",
+          fg: "text-pale-green-fg",
+        }
+      : variance > 0
+        ? {
+            label: "Sobrante",
+            Icon: TrendingUp,
+            box: "border-pale-yellow-fg/20 bg-pale-yellow-bg",
+            fg: "text-pale-yellow-fg",
+          }
+        : {
+            label: "Faltante",
+            Icon: TrendingDown,
+            box: "border-pale-red-fg/20 bg-pale-red-bg",
+            fg: "text-pale-red-fg",
+          };
+
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center">
-      <div className="rounded-xl bg-white dark:bg-slate-900 shadow-2xl w-full max-w-md mx-4 p-6 space-y-6 max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-bold text-slate-900 dark:text-slate-50">
-            Cerrar Turno de Caja
-          </h2>
-          <button
-            onClick={() => onOpenChange(false)}
-            disabled={isPending}
-            className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"
+    <Modal
+      open={isOpen}
+      onClose={() => onOpenChange(false)}
+      eyebrow="Caja"
+      title="Cerrar turno"
+      size="md"
+      footer={
+        <>
+          <Button
+            variant="primary"
+            onClick={handleSubmit}
+            disabled={isPending || closingAmountNum === 0}
           >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        {/* Summary Cards */}
-        <div className="space-y-2">
-          <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-4">
-            <p className="text-xs text-slate-500 dark:text-slate-400">Monto de apertura</p>
-            <p className="text-2xl font-bold text-slate-900 dark:text-slate-50">
-              {currencySymbol}{shift.openingAmount.toFixed(2)}
-            </p>
+            {isPending ? "Cerrando…" : "Cerrar turno"}
+          </Button>
+          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={isPending}>
+            Cancelar
+          </Button>
+        </>
+      }
+    >
+      <form onSubmit={handleSubmit} className="space-y-5">
+        <dl className="grid grid-cols-3 divide-x divide-line rounded-lg border border-line bg-surface-2">
+          <div className="px-4 py-3">
+            <dt className="eyebrow">Apertura</dt>
+            <dd className="tabular mt-1.5 text-[15px] font-semibold leading-none text-ink">
+              {fmt(shift.openingAmount)}
+            </dd>
           </div>
-
-          <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-4">
-            <p className="text-xs text-slate-500 dark:text-slate-400">Ventas del turno</p>
-            <p className="text-2xl font-bold text-slate-900 dark:text-slate-50">
-              {currencySymbol}{totalSales.toFixed(2)}
-            </p>
+          <div className="px-4 py-3">
+            <dt className="eyebrow">Ventas</dt>
+            <dd className="tabular mt-1.5 text-[15px] font-semibold leading-none text-ink">
+              {fmt(totalSales)}
+            </dd>
           </div>
-
-          <div className="rounded-lg border border-green-200 dark:border-green-800 bg-green-50 dark:bg-green-900/20 p-4">
-            <p className="text-xs text-green-600 dark:text-green-400">
-              Monto esperado (apertura + ventas)
-            </p>
-            <p className="text-2xl font-bold text-green-700 dark:text-green-300">
-              {currencySymbol}{expectedAmount.toFixed(2)}
-            </p>
+          <div className="px-4 py-3">
+            <dt className="eyebrow">Esperado</dt>
+            <dd className="tabular mt-1.5 text-[15px] font-semibold leading-none text-ink">
+              {fmt(expectedAmount)}
+            </dd>
           </div>
-        </div>
+        </dl>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="text-sm font-semibold text-slate-900 dark:text-slate-50 mb-2 block">
-              Monto recaudado en caja
-            </label>
-            <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xl font-bold text-slate-700 dark:text-slate-300">
-                {currencySymbol}
-              </span>
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                value={closingAmount}
-                onChange={(e) => setClosingAmount(e.target.value)}
-                placeholder="0.00"
-                autoFocus
-                disabled={isPending}
-                className="w-full pl-8 pr-4 py-2 rounded-lg border-2 border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xl font-bold text-slate-900 dark:text-slate-50 focus:outline-none focus:border-vixo-500 disabled:opacity-50"
-              />
-            </div>
-          </div>
+        <Input
+          label="Monto recaudado en caja"
+          type="number"
+          min="0"
+          step="0.01"
+          value={closingAmount}
+          onChange={(e) => setClosingAmount(e.target.value)}
+          placeholder="0.00"
+          autoFocus
+          disabled={isPending}
+          icon={<span className="text-[15px] font-medium text-ink-2">{currencySymbol}</span>}
+          className="tabular h-12 text-[1.5rem] font-semibold tracking-[-0.02em]"
+        />
 
-          {/* Variance indicator */}
-          {closingAmountNum > 0 && (
-            <div
-              className={`rounded-lg border p-4 flex items-start gap-3 ${
-                variance === 0
-                  ? "border-green-200 dark:border-green-800 bg-green-50 dark:bg-green-900/20"
-                  : variance > 0
-                    ? "border-orange-200 dark:border-orange-800 bg-orange-50 dark:bg-orange-900/20"
-                    : "border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20"
-              }`}
-            >
-              <div className="mt-0.5">
-                {variance === 0 ? (
-                  <CheckCircle className="w-5 h-5 text-green-600 dark:text-green-400" />
-                ) : variance > 0 ? (
-                  <TrendingUp className="w-5 h-5 text-orange-600 dark:text-orange-400" />
-                ) : (
-                  <TrendingDown className="w-5 h-5 text-red-600 dark:text-red-400" />
-                )}
-              </div>
-              <div>
-                <p
-                  className={`text-sm font-semibold ${
-                    variance === 0
-                      ? "text-green-700 dark:text-green-300"
-                      : variance > 0
-                        ? "text-orange-700 dark:text-orange-300"
-                        : "text-red-700 dark:text-red-300"
-                  }`}
-                >
-                  {variance === 0
-                    ? "Cuadratura perfecta"
-                    : variance > 0
-                      ? "Sobrante"
-                      : "Faltante"}
-                </p>
-                <p
-                  className={`text-2xl font-bold ${
-                    variance === 0
-                      ? "text-green-700 dark:text-green-300"
-                      : variance > 0
-                        ? "text-orange-700 dark:text-orange-300"
-                        : "text-red-700 dark:text-red-300"
-                  }`}
-                >
-                  {currencySymbol}{Math.abs(variance).toFixed(2)}
-                </p>
-              </div>
-            </div>
-          )}
-
-          <div>
-            <label className="text-sm font-semibold text-slate-900 dark:text-slate-50 mb-2 block">
-              Notas (opcional)
-            </label>
-            <textarea
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Ej: Diferencia por..., Transacción pendiente..."
-              disabled={isPending}
-              rows={3}
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-slate-900 dark:text-slate-50 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-vixo-500 disabled:opacity-50"
+        {closingAmountNum > 0 && (
+          <div
+            className={`flex items-start gap-3 rounded-lg border p-4 animate-fade-in ${varianceView.box}`}
+          >
+            <varianceView.Icon
+              className={`mt-0.5 h-4 w-4 shrink-0 ${varianceView.fg}`}
+              strokeWidth={2}
             />
+            <div>
+              <p className={`text-[13px] font-medium ${varianceView.fg}`}>{varianceView.label}</p>
+              <p
+                className={`tabular mt-1 text-[1.5rem] font-semibold leading-none tracking-[-0.025em] ${varianceView.fg}`}
+              >
+                {fmt(Math.abs(variance))}
+              </p>
+            </div>
           </div>
+        )}
 
-          <div className="flex gap-3">
-            <button
-              type="button"
-              onClick={() => onOpenChange(false)}
-              disabled={isPending}
-              className="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 px-4 py-2 font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 transition-colors"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={isPending || closingAmountNum === 0}
-              className="flex-1 rounded-lg bg-vixo-600 hover:bg-vixo-700 disabled:opacity-50 px-4 py-2 font-medium text-white flex items-center justify-center gap-2 transition-colors"
-            >
-              {isPending ? "Cerrando..." : "Cerrar Turno"}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        <Textarea
+          label="Notas (opcional)"
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          placeholder="Ej: diferencia por vuelto, transacción pendiente…"
+          disabled={isPending}
+          rows={3}
+        />
+      </form>
+    </Modal>
   );
 }

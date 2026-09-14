@@ -7,7 +7,10 @@ import { useNavigate, useParams } from "react-router-dom";
 import { useEffect } from "react";
 import Loading from "@/shared/components/Loading";
 import BackButton from "@/shared/components/BackButton";
-import { Save } from "lucide-react";
+import { Save, X } from "lucide-react";
+import PageHeader from "@/shared/components/ui/PageHeader";
+import Button from "@/shared/components/ui/Button";
+import Input from "@/shared/components/ui/Input";
 
 const schema = z.object({
   name: z.string().min(1, "El nombre es requerido"),
@@ -65,76 +68,66 @@ export default function ClienteForm() {
   if (isEditing && isLoading) return <Loading />;
 
   return (
-    <div className="max-w-2xl mx-auto">
-      <BackButton to="/ventas/clientes" />
-      <div className="space-y-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 p-6 shadow-sm">
-        <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-50">
-          {isEditing ? "Editar Cliente" : "Nuevo Cliente"}
-        </h2>
-
-        <form onSubmit={handleSubmit(onSubmit)} className="grid gap-4 mt-4">
-          <label className="grid gap-1">
-            <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Nombre *</span>
-            <input
-              className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50 p-2.5 focus:outline-none focus:ring-2 focus:ring-vixo-500 focus:border-vixo-500 transition-colors"
-              {...register("name")}
-              placeholder="Juan Pérez"
-            />
-            {errors.name && <small className="text-red-600 dark:text-red-400">{String(errors.name.message)}</small>}
-          </label>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <label className="grid gap-1">
-              <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Teléfono</span>
-              <input
-                className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50 p-2.5 focus:outline-none focus:ring-2 focus:ring-vixo-500 focus:border-vixo-500 transition-colors"
-                {...register("phone")}
-                placeholder="+51 999 888 777"
-              />
-              {errors.phone && <small className="text-red-600 dark:text-red-400">{String(errors.phone.message)}</small>}
-            </label>
-
-            <label className="grid gap-1">
-              <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Email</span>
-              <input
-                type="email"
-                className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50 p-2.5 focus:outline-none focus:ring-2 focus:ring-vixo-500 focus:border-vixo-500 transition-colors"
-                {...register("email")}
-                placeholder="cliente@ejemplo.com"
-              />
-              {errors.email && <small className="text-red-600 dark:text-red-400">{String(errors.email.message)}</small>}
-            </label>
-          </div>
-
-          <label className="grid gap-1">
-            <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Dirección</span>
-            <input
-              className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50 p-2.5 focus:outline-none focus:ring-2 focus:ring-vixo-500 focus:border-vixo-500 transition-colors"
-              {...register("adress")}
-              placeholder="Av. Principal 123"
-            />
-            {errors.adress && <small className="text-red-600 dark:text-red-400">{String(errors.adress.message)}</small>}
-          </label>
-
-          <div className="flex justify-end gap-3 pt-2">
-            <button
-              type="button"
-              onClick={() => navigate("/ventas/clientes")}
-              className="rounded-lg border border-slate-300 dark:border-slate-700 px-4 py-2.5 text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="flex items-center gap-2 rounded-lg bg-vixo-500 hover:bg-vixo-600 disabled:opacity-50 px-5 py-2.5 text-sm font-medium text-white shadow-sm transition-colors"
-            >
-              <Save className="w-4 h-4" />
-              {isSubmitting ? "Guardando..." : isEditing ? "Actualizar" : "Guardar"}
-            </button>
-          </div>
-        </form>
+    <div className="mx-auto max-w-2xl space-y-8">
+      <div>
+        <BackButton to="/ventas/clientes" />
+        <PageHeader
+          eyebrow={isEditing ? "Editar cliente" : "Nuevo cliente"}
+          title={isEditing ? cliente?.name || "Editar cliente" : "Nuevo cliente"}
+          description="Solo el nombre es obligatorio; el resto agiliza la facturación y el contacto."
+        />
       </div>
+
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+        <Input
+          label="Nombre *"
+          placeholder="Juan Pérez"
+          error={errors.name?.message ? String(errors.name.message) : undefined}
+          {...register("name")}
+        />
+
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+          <Input
+            label="Teléfono"
+            placeholder="+51 999 888 777"
+            error={errors.phone?.message ? String(errors.phone.message) : undefined}
+            {...register("phone")}
+          />
+          <Input
+            label="Email"
+            type="email"
+            placeholder="cliente@ejemplo.com"
+            error={errors.email?.message ? String(errors.email.message) : undefined}
+            {...register("email")}
+          />
+        </div>
+
+        <Input
+          label="Dirección"
+          placeholder="Av. Principal 123"
+          error={errors.adress?.message ? String(errors.adress.message) : undefined}
+          {...register("adress")}
+        />
+
+        <div className="flex gap-2 border-t border-line pt-6">
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={isSubmitting}
+            icon={<Save className="h-4 w-4" strokeWidth={2} />}
+          >
+            {isSubmitting ? "Guardando…" : isEditing ? "Actualizar" : "Guardar"}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => navigate("/ventas/clientes")}
+            icon={<X className="h-4 w-4" strokeWidth={2} />}
+          >
+            Cancelar
+          </Button>
+        </div>
+      </form>
     </div>
   );
 }

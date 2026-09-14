@@ -1,9 +1,14 @@
 import { useRoles, useDeleteRole } from "../services/roles.api";
-import { Link } from "react-router-dom";
 import Loading from "@/shared/components/Loading";
 import BackButton from "@/shared/components/BackButton";
 import { toast } from "sonner";
-import { ShieldPlus, Pencil, Trash2 } from "lucide-react";
+import { ShieldPlus, Shield, Pencil, Trash2, TriangleAlert } from "lucide-react";
+import PageHeader from "@/shared/components/ui/PageHeader";
+import Button from "@/shared/components/ui/Button";
+import LinkButton from "@/shared/components/ui/LinkButton";
+import Badge from "@/shared/components/ui/Badge";
+import EmptyState from "@/shared/components/ui/EmptyState";
+import { Table, THead, TBody, Tr, Th, Td } from "@/shared/components/ui/Table";
 
 export default function RolesList() {
   const { data, isLoading, error } = useRoles();
@@ -23,87 +28,138 @@ export default function RolesList() {
   };
 
   if (isLoading) return <Loading />;
-  if (error) return <p className="text-red-600 dark:text-red-400">Ocurrió un error al cargar los roles.</p>;
+  if (error) {
+    return (
+      <EmptyState
+        icon={<TriangleAlert className="h-5 w-5" strokeWidth={2} />}
+        title="No se pudieron cargar los roles"
+        description="La consulta al servidor falló. Revisa la conexión e intenta de nuevo."
+      />
+    );
+  }
+
+  const roles = data ?? [];
+  const permissionCount = (n: number) => (n === 1 ? "1 permiso" : `${n} permisos`);
 
   return (
-    <div className="space-y-4">
-      <BackButton to="/mantenimientos" />
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-xl sm:text-2xl font-bold text-slate-700 dark:text-neutral-100">Roles</h2>
-        <Link
-          to="/mantenimientos/roles/nuevo"
-          className="rounded bg-vixo-500 hover:bg-vixo-600 px-4 py-2 text-white transition-colors flex items-center gap-2 text-sm"
-        >
-          <ShieldPlus className="w-4 h-4" />
-          Nuevo Rol
-        </Link>
+    <div className="space-y-8">
+      <div>
+        <BackButton to="/mantenimientos" />
+        <PageHeader
+          eyebrow="Mantenimientos"
+          title="Roles"
+          description={`${roles.length} rol${roles.length === 1 ? "" : "es"} definido${roles.length === 1 ? "" : "s"}.`}
+          action={
+            <LinkButton
+              to="/mantenimientos/roles/nuevo"
+              variant="primary"
+              icon={<ShieldPlus className="h-4 w-4" strokeWidth={2} />}
+            >
+              Nuevo rol
+            </LinkButton>
+          }
+        />
       </div>
 
-      {/* Vista tarjetas — móvil */}
-      <div className="sm:hidden space-y-3">
-        {data && data.length > 0 ? (
-          data.map((role) => (
-            <div key={role.id} className="rounded-xl border border-slate-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 p-4 shadow-sm space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <p className="font-semibold text-slate-700 dark:text-neutral-100">{role.name}</p>
-                <span className="text-xs text-neutral-500 dark:text-neutral-400">
-                  {role.permissions && role.permissions.length > 0 ? `${role.permissions.length} permisos` : "Sin permisos"}
-                </span>
-              </div>
-              {role.description && <p className="text-sm text-neutral-500 dark:text-neutral-400">{role.description}</p>}
-              <div className="flex gap-3 pt-1">
-                <Link to={`/mantenimientos/roles/${role.id}/editar`} className="flex items-center gap-1 text-sm text-vixo-600 dark:text-vixo-400 hover:underline">
-                  <Pencil className="w-3.5 h-3.5" /> Editar
-                </Link>
-                <button onClick={() => handleDelete(role.id, role.name)} className="flex items-center gap-1 text-sm text-red-600 dark:text-red-400 hover:underline" disabled={deleteMutation.isPending}>
-                  <Trash2 className="w-3.5 h-3.5" /> Eliminar
-                </button>
-              </div>
-            </div>
-          ))
-        ) : (
-          <p className="text-center py-8 text-slate-700 dark:text-neutral-300 opacity-60">No hay roles registrados</p>
-        )}
-      </div>
+      {roles.length === 0 ? (
+        <EmptyState
+          icon={<Shield className="h-5 w-5" strokeWidth={2} />}
+          title="Todavía no hay roles"
+          description="Un rol agrupa permisos y se asigna a los usuarios. Crea el primero para empezar."
+          action={
+            <LinkButton to="/mantenimientos/roles/nuevo" variant="primary">
+              Nuevo rol
+            </LinkButton>
+          }
+        />
+      ) : (
+        <>
+          {/* Tarjetas — móvil */}
+          <div className="stagger space-y-3 sm:hidden">
+            {roles.map((role) => (
+              <article key={role.id} className="rounded-xl border border-line bg-surface px-4 py-3.5">
+                <div className="flex items-start justify-between gap-3">
+                  <p className="font-medium text-ink">{role.name}</p>
+                  <Badge tone={role.permissions?.length ? "neutral" : "yellow"}>
+                    {permissionCount(role.permissions?.length ?? 0)}
+                  </Badge>
+                </div>
+                {role.description && (
+                  <p className="mt-1 text-[13px] leading-relaxed text-muted">{role.description}</p>
+                )}
+                <div className="mt-3 flex gap-2 border-t border-line pt-3">
+                  <LinkButton
+                    to={`/mantenimientos/roles/${role.id}/editar`}
+                    size="sm"
+                    className="flex-1"
+                    icon={<Pencil className="h-3.5 w-3.5" strokeWidth={2} />}
+                  >
+                    Editar
+                  </LinkButton>
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    onClick={() => handleDelete(role.id, role.name)}
+                    disabled={deleteMutation.isPending}
+                    icon={<Trash2 className="h-3.5 w-3.5" strokeWidth={2} />}
+                  >
+                    Eliminar
+                  </Button>
+                </div>
+              </article>
+            ))}
+          </div>
 
-      {/* Vista tabla — escritorio */}
-      <div className="hidden sm:block overflow-x-auto rounded border border-slate-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 shadow-sm">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-100 dark:bg-neutral-700">
-            <tr>
-              <th className="px-4 py-3 text-left text-slate-700 dark:text-neutral-100">Nombre</th>
-              <th className="px-4 py-3 text-left text-slate-700 dark:text-neutral-100">Descripción</th>
-              <th className="px-4 py-3 text-left text-slate-700 dark:text-neutral-100">Permisos</th>
-              <th className="px-4 py-3 text-right text-slate-700 dark:text-neutral-100">Acciones</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data && data.length > 0 ? (
-              data.map((role) => (
-                <tr key={role.id} className="border-t border-slate-200 dark:border-neutral-700 hover:bg-slate-100 dark:hover:bg-neutral-700">
-                  <td className="px-4 py-3 text-slate-700 dark:text-neutral-300">{role.name}</td>
-                  <td className="px-4 py-3 text-slate-700 dark:text-neutral-300">{role.description || "-"}</td>
-                  <td className="px-4 py-3 text-slate-700 dark:text-neutral-300">
-                    {role.permissions && role.permissions.length > 0 ? `${role.permissions.length} permisos` : "Sin permisos"}
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <div className="flex justify-end gap-2">
-                      <Link to={`/mantenimientos/roles/${role.id}/editar`} className="text-vixo-600 dark:text-vixo-400 hover:underline flex items-center gap-1">
-                        <Pencil className="w-3.5 h-3.5" /> Editar
-                      </Link>
-                      <button onClick={() => handleDelete(role.id, role.name)} className="text-red-600 dark:text-red-400 hover:underline flex items-center gap-1" disabled={deleteMutation.isPending}>
-                        <Trash2 className="w-3.5 h-3.5" /> Eliminar
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))
-            ) : (
-              <tr><td colSpan={4} className="px-4 py-8 text-center text-slate-700 dark:text-neutral-300 opacity-60">No hay roles registrados</td></tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+          {/* Tabla — escritorio */}
+          <div className="hidden sm:block">
+            <Table>
+              <THead>
+                <Tr>
+                  <Th>Nombre</Th>
+                  <Th>Descripción</Th>
+                  <Th>Permisos</Th>
+                  <Th align="right">Acciones</Th>
+                </Tr>
+              </THead>
+              <TBody>
+                {roles.map((role) => (
+                  <Tr key={role.id} interactive>
+                    <Td strong>{role.name}</Td>
+                    <Td muted>{role.description || "—"}</Td>
+                    <Td>
+                      <Badge tone={role.permissions?.length ? "neutral" : "yellow"}>
+                        {permissionCount(role.permissions?.length ?? 0)}
+                      </Badge>
+                    </Td>
+                    <Td align="right">
+                      <div className="flex justify-end gap-1">
+                        <LinkButton
+                          to={`/mantenimientos/roles/${role.id}/editar`}
+                          size="sm"
+                          variant="ghost"
+                          icon={<Pencil className="h-3.5 w-3.5" strokeWidth={2} />}
+                        >
+                          Editar
+                        </LinkButton>
+                        <Button
+                          size="sm"
+                          variant="quiet"
+                          onClick={() => handleDelete(role.id, role.name)}
+                          disabled={deleteMutation.isPending}
+                          className="hover:text-pale-red-fg"
+                          icon={<Trash2 className="h-3.5 w-3.5" strokeWidth={2} />}
+                        >
+                          Eliminar
+                        </Button>
+                      </div>
+                    </Td>
+                  </Tr>
+                ))}
+              </TBody>
+            </Table>
+          </div>
+        </>
+      )}
     </div>
   );
 }

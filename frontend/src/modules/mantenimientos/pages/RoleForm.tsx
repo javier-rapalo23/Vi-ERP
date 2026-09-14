@@ -9,6 +9,11 @@ import { useEffect, useState } from "react";
 import Loading from "@/shared/components/Loading";
 import BackButton from "@/shared/components/BackButton";
 import { Save, X } from "lucide-react";
+import PageHeader from "@/shared/components/ui/PageHeader";
+import Button from "@/shared/components/ui/Button";
+import Input from "@/shared/components/ui/Input";
+import Textarea from "@/shared/components/ui/Textarea";
+import Checkbox from "@/shared/components/ui/Checkbox";
 
 const schema = z.object({
   name: z.string().min(1, "El nombre es requerido"),
@@ -92,90 +97,86 @@ export default function RoleForm() {
   if (isLoadingPermissions) return <Loading />;
 
   return (
-    <div className="max-w-2xl mx-auto">
-      <BackButton to="/mantenimientos/roles" />
-      <div className="space-y-3 rounded border border-slate-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 p-6 shadow-sm">
-        <h2 className="text-2xl font-bold text-slate-700 dark:text-neutral-100">
-          {isEditing ? "Editar Rol" : "Nuevo Rol"}
-        </h2>
-
-        <form onSubmit={handleSubmit(onSubmit)} className="grid gap-4 mt-4">
-          <label className="grid gap-1">
-            <span className="text-sm font-medium text-slate-700 dark:text-neutral-300">Nombre</span>
-            <input
-              className="rounded border border-slate-200 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-slate-700 dark:text-neutral-100 p-2 focus:outline-none focus:ring-2 focus:ring-vixo-500"
-              {...register("name")}
-              placeholder="Administrador"
-            />
-            {errors.name && <small className="text-red-600 dark:text-red-400">{errors.name.message}</small>}
-          </label>
-
-          <label className="grid gap-1">
-            <span className="text-sm font-medium text-slate-700 dark:text-neutral-300">Descripción</span>
-            <textarea
-              className="rounded border border-slate-200 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-slate-700 dark:text-neutral-100 p-2 focus:outline-none focus:ring-2 focus:ring-vixo-500"
-              {...register("description")}
-              placeholder="Descripción del rol"
-              rows={3}
-            />
-            {errors.description && <small className="text-red-600 dark:text-red-400">{errors.description.message}</small>}
-          </label>
-
-          <div className="space-y-2">
-            <span className="text-sm font-medium text-slate-700 dark:text-neutral-300">Permisos</span>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-64 overflow-y-auto p-2 border border-slate-200 dark:border-neutral-600 rounded">
-              {permissions.map((permission: { id: number; name: string; description?: string }) => (
-                <label
-                  key={permission.id}
-                  className="flex items-center gap-2 p-2 rounded hover:bg-slate-100 dark:hover:bg-neutral-700 cursor-pointer"
-                >
-                  <input
-                    type="checkbox"
-                    checked={selectedPermissions.includes(permission.id)}
-                    onChange={() => handlePermissionToggle(permission.id)}
-                    className="h-4 w-4"
-                  />
-                  <div>
-                    <div className="text-sm text-slate-700 dark:text-neutral-100">{permission.name}</div>
-                    {permission.description && (
-                      <div className="text-xs text-slate-700 dark:text-neutral-400 opacity-75">
-                        {permission.description}
-                      </div>
-                    )}
-                  </div>
-                </label>
-              ))}
-            </div>
-          </div>
-
-          {isEditing && (
-            <label className="flex items-center gap-2">
-              <input type="checkbox" {...register("isActive")} className="h-4 w-4" />
-              <span className="text-sm font-medium text-slate-700 dark:text-neutral-300">Rol activo</span>
-            </label>
-          )}
-
-          <div className="flex gap-2 mt-2">
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="rounded bg-vixo-500 px-4 py-2 text-white hover:bg-vixo-600 disabled:opacity-50 flex items-center gap-2 transition-colors"
-            >
-              <Save className="w-4 h-4" />
-              {isSubmitting ? "Guardando..." : "Guardar"}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => navigate("/mantenimientos/roles")}
-              className="rounded border border-slate-200 dark:border-neutral-600 px-4 py-2 text-slate-700 dark:text-neutral-300 hover:bg-slate-100 dark:hover:bg-neutral-700 flex items-center gap-2 transition-colors"
-            >
-              <X className="w-4 h-4" />
-              Cancelar
-            </button>
-          </div>
-        </form>
+    <div className="mx-auto max-w-2xl space-y-8">
+      <div>
+        <BackButton to="/mantenimientos/roles" />
+        <PageHeader
+          eyebrow={isEditing ? "Editar rol" : "Nuevo rol"}
+          title={isEditing ? role?.name || "Editar rol" : "Nuevo rol"}
+          description="Un rol es un paquete de permisos: define qué puede hacer quien lo tenga asignado."
+        />
       </div>
+
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+        <Input
+          label="Nombre"
+          placeholder="Administrador"
+          error={errors.name?.message}
+          {...register("name")}
+        />
+
+        <Textarea
+          label="Descripción"
+          placeholder="Descripción del rol"
+          rows={3}
+          error={errors.description?.message}
+          {...register("description")}
+        />
+
+        <fieldset>
+          <div className="mb-2 flex items-baseline justify-between gap-3">
+            <legend className="text-[13px] font-medium text-ink-2">Permisos</legend>
+            <span className="tabular text-[13px] text-muted">
+              {selectedPermissions.length} de {permissions.length} seleccionados
+            </span>
+          </div>
+          <div className="max-h-72 space-y-1 overflow-y-auto rounded-md border border-line bg-surface p-2">
+            {permissions.length === 0 ? (
+              <p className="px-2 py-6 text-center text-[13px] text-muted">
+                No hay permisos definidos todavía.
+              </p>
+            ) : (
+              permissions.map((permission: { id: number; name: string; description?: string }) => (
+                <Checkbox
+                  key={permission.id}
+                  label={<span className="font-mono">{permission.name}</span>}
+                  description={permission.description}
+                  checked={selectedPermissions.includes(permission.id)}
+                  onChange={() => handlePermissionToggle(permission.id)}
+                  className="px-2 py-1.5 hover:bg-surface-2"
+                />
+              ))
+            )}
+          </div>
+        </fieldset>
+
+        {isEditing && (
+          <Checkbox
+            label="Rol activo"
+            description="Un rol inactivo deja de conceder sus permisos."
+            {...register("isActive")}
+          />
+        )}
+
+        <div className="flex gap-2 border-t border-line pt-6">
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={isSubmitting}
+            icon={<Save className="h-4 w-4" strokeWidth={2} />}
+          >
+            {isSubmitting ? "Guardando…" : "Guardar"}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => navigate("/mantenimientos/roles")}
+            icon={<X className="h-4 w-4" strokeWidth={2} />}
+          >
+            Cancelar
+          </Button>
+        </div>
+      </form>
     </div>
   );
 }

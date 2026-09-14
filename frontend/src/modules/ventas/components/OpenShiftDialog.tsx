@@ -1,7 +1,10 @@
 import { useState } from "react";
 import { useOpenShift } from "../services/shifts.api";
 import { toast } from "sonner";
-import { DollarSign, X } from "lucide-react";
+import { DollarSign } from "lucide-react";
+import Modal from "@/shared/components/ui/Modal";
+import Button from "@/shared/components/ui/Button";
+import Input from "@/shared/components/ui/Input";
 
 interface OpenShiftDialogProps {
   isOpen: boolean;
@@ -38,67 +41,45 @@ export default function OpenShiftDialog({
     });
   };
 
-  if (!isOpen) return null;
-
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center">
-      <div className="rounded-xl bg-white dark:bg-slate-900 shadow-2xl w-full max-w-sm mx-4 p-6 space-y-6">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-bold text-slate-900 dark:text-slate-50">
-            Abrir Turno de Caja
-          </h2>
-          <button
-            onClick={() => onOpenChange(false)}
+    <Modal
+      open={isOpen}
+      onClose={() => onOpenChange(false)}
+      eyebrow="Caja"
+      title="Abrir turno"
+      footer={
+        <>
+          <Button
+            variant="primary"
+            onClick={handleSubmit}
             disabled={isPending}
-            className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"
+            icon={<DollarSign className="h-4 w-4" strokeWidth={2} />}
           >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-3">
-              Monto inicial de caja
-            </p>
-            <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-2xl font-bold text-slate-700 dark:text-slate-300">
-                {currencySymbol}
-              </span>
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                value={openingAmount}
-                onChange={(e) => setOpeningAmount(e.target.value)}
-                placeholder="0.00"
-                autoFocus
-                disabled={isPending}
-                className="w-full pl-8 pr-4 py-2 rounded-lg border-2 border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-2xl font-bold text-slate-900 dark:text-slate-50 focus:outline-none focus:border-vixo-500 disabled:opacity-50"
-              />
-            </div>
-          </div>
-
-          <div className="flex gap-3">
-            <button
-              type="button"
-              onClick={() => onOpenChange(false)}
-              disabled={isPending}
-              className="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 px-4 py-2 font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 transition-colors"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={isPending}
-              className="flex-1 rounded-lg bg-vixo-600 hover:bg-vixo-700 disabled:opacity-50 px-4 py-2 font-medium text-white flex items-center justify-center gap-2 transition-colors"
-            >
-              <DollarSign className="w-4 h-4" />
-              {isPending ? "Abriendo..." : "Abrir Caja"}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+            {isPending ? "Abriendo…" : "Abrir caja"}
+          </Button>
+          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={isPending}>
+            Cancelar
+          </Button>
+        </>
+      }
+    >
+      <form onSubmit={handleSubmit}>
+        <p className="eyebrow mb-2">Monto inicial de caja</p>
+        <Input
+          type="number"
+          min="0"
+          step="0.01"
+          value={openingAmount}
+          onChange={(e) => setOpeningAmount(e.target.value)}
+          placeholder="0.00"
+          aria-label="Monto inicial de caja"
+          autoFocus
+          disabled={isPending}
+          icon={<span className="text-[15px] font-medium text-ink-2">{currencySymbol}</span>}
+          className="tabular h-12 text-[1.5rem] font-semibold tracking-[-0.02em]"
+          hint="Es el efectivo con el que arranca el turno; se usa para calcular la diferencia al cierre."
+        />
+      </form>
+    </Modal>
   );
 }

@@ -11,10 +11,14 @@ export default function BackButton({ to, label = "Volver" }: BackButtonProps) {
 
   return (
     <button
+      type="button"
       onClick={() => (to ? navigate(to) : navigate(-1))}
-      className="mb-4 flex items-center gap-1.5 text-sm text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 transition-colors"
+      className="group -ml-1 mb-4 inline-flex items-center gap-1.5 rounded-sm px-1 py-0.5 text-[13px] text-muted transition-colors duration-200 ease-editorial hover:text-ink"
     >
-      <ArrowLeft className="w-4 h-4" />
+      <ArrowLeft
+        className="h-3.5 w-3.5 transition-transform duration-200 ease-editorial group-hover:-translate-x-0.5"
+        strokeWidth={2}
+      />
       {label}
     </button>
   );

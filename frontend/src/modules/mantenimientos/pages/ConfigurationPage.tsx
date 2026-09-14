@@ -3,7 +3,19 @@ import BackButton from "@/shared/components/BackButton";
 import Loading from "@/shared/components/Loading";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Save, Building2, DollarSign, ReceiptText, Settings2, MonitorSmartphone } from "lucide-react";
+import {
+  Save,
+  Building2,
+  DollarSign,
+  ReceiptText,
+  Settings2,
+  MonitorSmartphone,
+  TriangleAlert,
+} from "lucide-react";
+import PageHeader from "@/shared/components/ui/PageHeader";
+import Button from "@/shared/components/ui/Button";
+import Input from "@/shared/components/ui/Input";
+import EmptyState from "@/shared/components/ui/EmptyState";
 
 type GroupedSettings = Record<string, Setting[]>;
 
@@ -50,7 +62,15 @@ export default function ConfigurationPage() {
   };
 
   if (isLoading) return <Loading />;
-  if (error) return <p className="text-red-500">Error al cargar la configuración.</p>;
+  if (error) {
+    return (
+      <EmptyState
+        icon={<TriangleAlert className="h-5 w-5" strokeWidth={2} />}
+        title="No se pudo cargar la configuración"
+        description="La consulta al servidor falló. Revisa la conexión e intenta de nuevo."
+      />
+    );
+  }
 
   // Agrupar settings por group
   const grouped: GroupedSettings = {};
@@ -67,61 +87,57 @@ export default function ConfigurationPage() {
   ];
 
   return (
-    <div className="max-w-3xl mx-auto space-y-6">
-      <BackButton to="/mantenimientos" />
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-semibold text-slate-900 dark:text-slate-50">Configuración</h1>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            Parámetros generales del sistema
-          </p>
-        </div>
-        <button
-          onClick={handleSave}
-          disabled={!dirty || updateMutation.isPending}
-          className="flex items-center gap-2 rounded-md bg-vixo-500 hover:bg-vixo-600 disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2 text-white transition-colors shadow-sm text-sm font-medium"
-        >
-          <Save className="w-4 h-4" />
-          {updateMutation.isPending ? "Guardando..." : "Guardar cambios"}
-        </button>
+    <div className="mx-auto max-w-3xl space-y-8 pb-20 sm:pb-0">
+      <div>
+        <BackButton to="/mantenimientos" />
+        <PageHeader
+          eyebrow="Mantenimientos"
+          title="Configuración"
+          description="Parámetros generales del sistema. Los cambios se aplican a facturación, inventario y punto de venta."
+          action={
+            <Button
+              variant="primary"
+              onClick={handleSave}
+              disabled={!dirty || updateMutation.isPending}
+              icon={<Save className="h-4 w-4" strokeWidth={2} />}
+              className="hidden sm:inline-flex"
+            >
+              {updateMutation.isPending ? "Guardando…" : "Guardar cambios"}
+            </Button>
+          }
+        />
       </div>
 
       {sortedGroups.map((group) => {
         const meta = GROUP_META[group] ?? { label: group, Icon: Settings2 };
         const { Icon, label } = meta;
         return (
-          <section
-            key={group}
-            className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 shadow-sm overflow-hidden"
-          >
-            {/* Header del grupo */}
-            <div className="flex items-center gap-3 px-6 py-4 border-b border-slate-200 dark:border-slate-800">
-              <div className="h-9 w-9 rounded-lg bg-vixo-100 dark:bg-vixo-950 flex items-center justify-center text-vixo-600 dark:text-vixo-400">
-                <Icon className="w-5 h-5" />
-              </div>
-              <h2 className="font-semibold text-slate-900 dark:text-slate-50">{label}</h2>
+          <section key={group} className="overflow-hidden rounded-xl border border-line bg-surface">
+            <div className="flex items-center gap-2.5 border-b border-line px-5 py-4">
+              <Icon className="h-4 w-4 text-faint" strokeWidth={2} />
+              <h2 className="text-heading font-semibold text-ink">{label}</h2>
             </div>
 
-            {/* Campos */}
-            <div className="divide-y divide-slate-200 dark:divide-slate-800">
+            <div className="divide-y divide-line">
               {grouped[group].map((setting) => (
                 <div
                   key={setting.key}
-                  className="grid grid-cols-1 sm:grid-cols-2 gap-2 px-6 py-4 items-center"
+                  className="grid grid-cols-1 items-center gap-2 px-5 py-4 sm:grid-cols-2 sm:gap-6"
                 >
-                  <div>
-                    <p className="text-sm font-medium text-slate-800 dark:text-slate-200">{setting.name}</p>
+                  <div className="min-w-0">
+                    <p className="text-[13px] font-medium text-ink">{setting.name}</p>
                     {setting.description && (
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{setting.description}</p>
+                      <p className="mt-0.5 text-[12px] leading-snug text-muted">
+                        {setting.description}
+                      </p>
                     )}
                   </div>
-                  <input
+                  <Input
                     type="text"
+                    aria-label={setting.name}
                     value={values[setting.key] ?? ""}
                     onChange={(e) => handleChange(setting.key, e.target.value)}
-                    className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-vixo-500 focus:border-vixo-500 transition-colors"
-                    placeholder={`Ej: ${setting.name}`}
+                    placeholder={setting.name}
                   />
                 </div>
               ))}
@@ -130,17 +146,18 @@ export default function ConfigurationPage() {
         );
       })}
 
-      {/* Botón flotante móvil para guardar */}
+      {/* Barra de guardado fija en móvil */}
       {dirty && (
-        <div className="sm:hidden fixed bottom-4 left-4 right-4 z-40">
-          <button
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur-sm sm:hidden">
+          <Button
+            variant="primary"
+            fullWidth
             onClick={handleSave}
             disabled={updateMutation.isPending}
-            className="w-full flex items-center justify-center gap-2 rounded-xl bg-vixo-500 hover:bg-vixo-600 disabled:opacity-50 px-4 py-3 text-white text-sm font-semibold shadow-lg transition-colors"
+            icon={<Save className="h-4 w-4" strokeWidth={2} />}
           >
-            <Save className="w-4 h-4" />
-            {updateMutation.isPending ? "Guardando..." : "Guardar cambios"}
-          </button>
+            {updateMutation.isPending ? "Guardando…" : "Guardar cambios"}
+          </Button>
         </div>
       )}
     </div>

@@ -9,7 +9,11 @@ import { useEffect, useState } from "react";
 import Loading from "@/shared/components/Loading";
 import BackButton from "@/shared/components/BackButton";
 import { Save, X, KeyRound } from "lucide-react";
-
+import PageHeader from "@/shared/components/ui/PageHeader";
+import Button from "@/shared/components/ui/Button";
+import Input from "@/shared/components/ui/Input";
+import Checkbox from "@/shared/components/ui/Checkbox";
+import Modal from "@/shared/components/ui/Modal";
 const createSchema = z.object({
   name: z.string().min(1, "El nombre es requerido"),
   email: z.string().email("Email inválido"),
@@ -68,18 +72,6 @@ export default function UserForm() {
     }
   }, [user, isEditing, reset]);
 
-  useEffect(() => {
-    const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && showResetPassword) {
-        setShowResetPassword(false);
-        setNewPassword("");
-        setConfirmPassword("");
-      }
-    };
-    window.addEventListener("keydown", handleEsc);
-    return () => window.removeEventListener("keydown", handleEsc);
-  }, [showResetPassword]);
-
   const handleRoleToggle = (roleId: number) => {
     setSelectedRoles((prev) =>
       prev.includes(roleId) ? prev.filter((id) => id !== roleId) : [...prev, roleId]
@@ -132,191 +124,161 @@ export default function UserForm() {
     }
   };
 
+
   if (isEditing && isLoadingUser) return <Loading />;
   if (isLoadingRoles) return <Loading />;
 
+  const closeResetPassword = () => {
+    setShowResetPassword(false);
+    setNewPassword("");
+    setConfirmPassword("");
+  };
+
   return (
-    <div className="max-w-2xl mx-auto">
-      <BackButton to="/mantenimientos/usuarios" />
-      <div className="space-y-3 rounded border border-slate-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 p-6 shadow-sm">
-        <div className="flex items-center justify-between">
-          <h2 className="text-2xl font-bold text-slate-700 dark:text-neutral-100">
-            {isEditing ? "Editar Usuario" : "Nuevo Usuario"}
-          </h2>
-          {isEditing && (
-            <button
-              type="button"
-              onClick={() => setShowResetPassword(true)}
-              className="rounded border border-slate-200 dark:border-neutral-600 px-3 py-1.5 text-sm text-slate-700 dark:text-neutral-300 hover:bg-slate-100 dark:hover:bg-neutral-700 flex items-center gap-2"
-            >
-              <KeyRound className="w-4 h-4" />
-              Resetear contraseña
-            </button>
-          )}
-        </div>
-
-        <form onSubmit={handleSubmit(onSubmit)} className="grid gap-4 mt-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <label className="grid gap-1">
-              <span className="text-sm font-medium text-slate-700 dark:text-neutral-300">Nombre</span>
-              <input
-                className="rounded border border-slate-200 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-slate-700 dark:text-neutral-100 p-2 focus:outline-none focus:ring-2 focus:ring-vixo-500"
-                {...register("name")}
-                placeholder="Juan Pérez"
-              />
-              {errors.name && <small className="text-red-600 dark:text-red-400">{String(errors.name.message)}</small>}
-            </label>
-
-            <label className="grid gap-1">
-              <span className="text-sm font-medium text-slate-700 dark:text-neutral-300">Email</span>
-              <input
-                type="email"
-                className="rounded border border-slate-200 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-slate-700 dark:text-neutral-100 p-2 focus:outline-none focus:ring-2 focus:ring-vixo-500"
-                {...register("email")}
-                placeholder="juan@example.com"
-              />
-              {errors.email && <small className="text-red-600 dark:text-red-400">{String(errors.email.message)}</small>}
-            </label>
-          </div>
-
-          {!isEditing && (
-            <label className="grid gap-1">
-              <span className="text-sm font-medium text-slate-700 dark:text-neutral-300">
-                Contraseña
-              </span>
-              <input
-                type="password"
-                className="rounded border border-slate-200 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-slate-700 dark:text-neutral-100 p-2 focus:outline-none focus:ring-2 focus:ring-vixo-500"
-                {...register("password")}
-                placeholder="••••••"
-              />
-              {errors.password && <small className="text-red-600 dark:text-red-400">{String(errors.password.message)}</small>}
-            </label>
-          )}
-
-          <div className="space-y-2">
-            <span className="text-sm font-medium text-slate-700 dark:text-neutral-300">Roles</span>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-              {roles.map((role) => (
-                <label key={role.id} className="flex items-center gap-2 p-2 rounded border border-slate-200 dark:border-neutral-600 cursor-pointer hover:bg-slate-100 dark:hover:bg-neutral-700">
-                  <input
-                    type="checkbox"
-                    checked={selectedRoles.includes(role.id)}
-                    onChange={() => handleRoleToggle(role.id)}
-                    className="h-4 w-4"
-                  />
-                  <div>
-                    <div className="text-sm font-medium text-slate-700 dark:text-neutral-100">{role.name}</div>
-                    {role.description && (
-                      <div className="text-xs text-slate-700 dark:text-neutral-400 opacity-75">
-                        {role.description}
-                      </div>
-                    )}
-                  </div>
-                </label>
-              ))}
-            </div>
-          </div>
-
-          {isEditing && (
-            <label className="flex items-center gap-2">
-              <input type="checkbox" {...register("isActive")} className="h-4 w-4" />
-              <span className="text-sm font-medium text-slate-700 dark:text-neutral-300">Usuario activo</span>
-            </label>
-          )}
-
-          <div className="flex gap-2 mt-2">
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="rounded bg-vixo-500 hover:bg-vixo-600 px-4 py-2 text-white transition-colors disabled:opacity-50 flex items-center gap-2"
-            >
-              <Save className="w-4 h-4" />
-              {isSubmitting ? "Guardando..." : "Guardar"}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => navigate("/mantenimientos/usuarios")}
-              className="rounded border border-slate-200 dark:border-neutral-600 px-4 py-2 text-slate-700 dark:text-neutral-300 hover:bg-slate-100 dark:hover:bg-neutral-700 flex items-center gap-2"
-            >
-              <X className="w-4 h-4" />
-              Cancelar
-            </button>
-          </div>
-        </form>
+    <div className="mx-auto max-w-2xl space-y-8">
+      <div>
+        <BackButton to="/mantenimientos/usuarios" />
+        <PageHeader
+          eyebrow={isEditing ? "Editar usuario" : "Nuevo usuario"}
+          title={isEditing ? user?.name || "Editar usuario" : "Nuevo usuario"}
+          description="Los roles determinan a qué módulos entra la persona y qué puede hacer en ellos."
+          action={
+            isEditing && (
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => setShowResetPassword(true)}
+                icon={<KeyRound className="h-3.5 w-3.5" strokeWidth={2} />}
+              >
+                Resetear contraseña
+              </Button>
+            )
+          }
+        />
       </div>
 
-      {/* Modal de reseteo de contraseña */}
-      {showResetPassword && (
-        <div 
-          className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50"
-          onClick={() => {
-            setShowResetPassword(false);
-            setNewPassword("");
-            setConfirmPassword("");
-          }}
-        >
-          <div 
-            className="bg-white dark:bg-neutral-800 border border-slate-200 dark:border-neutral-700 rounded-xl p-6 shadow-lg max-w-md w-full mx-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 className="text-xl font-bold text-slate-700 dark:text-neutral-100 mb-4">
-              Resetear contraseña
-            </h3>
-
-            <div className="space-y-4">
-              <label className="grid gap-1">
-                <span className="text-sm font-medium text-slate-700 dark:text-neutral-300">
-                  Nueva contraseña
-                </span>
-                <input
-                  type="password"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  className="rounded border border-slate-200 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-slate-700 dark:text-neutral-100 p-2 focus:outline-none focus:ring-2 focus:ring-vixo-500"
-                  placeholder="••••••"
-                />
-              </label>
-
-              <label className="grid gap-1">
-                <span className="text-sm font-medium text-slate-700 dark:text-neutral-300">
-                  Confirmar contraseña
-                </span>
-                <input
-                  type="password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="rounded border border-slate-200 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-slate-700 dark:text-neutral-100 p-2 focus:outline-none focus:ring-2 focus:ring-vixo-500"
-                  placeholder="••••••"
-                />
-              </label>
-
-              <div className="flex gap-2 pt-2">
-                <button
-                  onClick={handleResetPassword}
-                  disabled={updateMutation.isPending}
-                  className="flex-1 rounded bg-vixo-500 hover:bg-vixo-600 px-4 py-2 text-white transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
-                >
-                  <Save className="w-4 h-4" />
-                  {updateMutation.isPending ? "Guardando..." : "Actualizar"}
-                </button>
-                <button
-                  onClick={() => {
-                    setShowResetPassword(false);
-                    setNewPassword("");
-                    setConfirmPassword("");
-                  }}
-                  className="rounded border border-slate-200 dark:border-neutral-600 px-4 py-2 text-slate-700 dark:text-neutral-300 hover:bg-slate-100 dark:hover:bg-neutral-700 flex items-center gap-2"
-                >
-                  <X className="w-4 h-4" />
-                  Cancelar
-                </button>
-              </div>
-            </div>
-          </div>
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+          <Input
+            label="Nombre"
+            placeholder="Juan Pérez"
+            error={errors.name?.message ? String(errors.name.message) : undefined}
+            {...register("name")}
+          />
+          <Input
+            label="Email"
+            type="email"
+            placeholder="juan@example.com"
+            error={errors.email?.message ? String(errors.email.message) : undefined}
+            {...register("email")}
+          />
         </div>
-      )}
+
+        {!isEditing && (
+          <Input
+            label="Contraseña"
+            type="password"
+            placeholder="••••••"
+            hint="Mínimo 6 caracteres."
+            error={errors.password?.message ? String(errors.password.message) : undefined}
+            {...register("password")}
+          />
+        )}
+
+        <fieldset>
+          <div className="mb-2 flex items-baseline justify-between gap-3">
+            <legend className="text-[13px] font-medium text-ink-2">Roles</legend>
+            <span className="tabular text-[13px] text-muted">
+              {selectedRoles.length} de {roles.length} seleccionados
+            </span>
+          </div>
+          {roles.length === 0 ? (
+            <p className="rounded-md border border-line bg-surface px-3 py-6 text-center text-[13px] text-muted">
+              No hay roles definidos todavía.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+              {roles.map((role) => (
+                <Checkbox
+                  key={role.id}
+                  boxed
+                  label={role.name}
+                  description={role.description}
+                  checked={selectedRoles.includes(role.id)}
+                  onChange={() => handleRoleToggle(role.id)}
+                />
+              ))}
+            </div>
+          )}
+        </fieldset>
+
+        {isEditing && (
+          <Checkbox
+            label="Usuario activo"
+            description="Un usuario inactivo no puede iniciar sesión."
+            {...register("isActive")}
+          />
+        )}
+
+        <div className="flex gap-2 border-t border-line pt-6">
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={isSubmitting}
+            icon={<Save className="h-4 w-4" strokeWidth={2} />}
+          >
+            {isSubmitting ? "Guardando…" : "Guardar"}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => navigate("/mantenimientos/usuarios")}
+            icon={<X className="h-4 w-4" strokeWidth={2} />}
+          >
+            Cancelar
+          </Button>
+        </div>
+      </form>
+
+      <Modal
+        open={showResetPassword}
+        onClose={closeResetPassword}
+        eyebrow={user?.name}
+        title="Resetear contraseña"
+        footer={
+          <>
+            <Button
+              variant="primary"
+              onClick={handleResetPassword}
+              disabled={updateMutation.isPending}
+              icon={<Save className="h-4 w-4" strokeWidth={2} />}
+            >
+              {updateMutation.isPending ? "Guardando…" : "Actualizar"}
+            </Button>
+            <Button variant="ghost" onClick={closeResetPassword}>
+              Cancelar
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <Input
+            label="Nueva contraseña"
+            type="password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            placeholder="••••••"
+            hint="Mínimo 6 caracteres."
+          />
+          <Input
+            label="Confirmar contraseña"
+            type="password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            placeholder="••••••"
+          />
+        </div>
+      </Modal>
     </div>
   );
 }

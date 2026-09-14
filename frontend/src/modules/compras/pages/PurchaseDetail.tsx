@@ -5,21 +5,17 @@ import { useSettings } from "@/modules/mantenimientos/services/configuration.api
 import Loading from "@/shared/components/Loading";
 import BackButton from "@/shared/components/BackButton";
 import { toast } from "sonner";
-import { Save, X, CreditCard, RefreshCw } from "lucide-react";
-
-const statusLabels = {
-  PENDING:   { label: "Pendiente",  class: "bg-yellow-100 text-yellow-700 dark:bg-yellow-900 dark:text-yellow-300" },
-  PARTIAL:   { label: "Parcial",    class: "bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300" },
-  PAID:      { label: "Pagado",     class: "bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300" },
-  CANCELLED: { label: "Cancelado",  class: "bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300" },
-};
-
-const paymentMethodLabels: Record<string, string> = {
-  CASH:     "Efectivo",
-  TRANSFER: "Transferencia",
-  CARD:     "Tarjeta",
-  CHECK:    "Cheque",
-};
+import { Save, X, CreditCard, RefreshCw, TriangleAlert } from "lucide-react";
+import { formatMoney } from "@/shared/lib/format";
+import PageHeader from "@/shared/components/ui/PageHeader";
+import Button from "@/shared/components/ui/Button";
+import Badge from "@/shared/components/ui/Badge";
+import Input from "@/shared/components/ui/Input";
+import Select from "@/shared/components/ui/Select";
+import EmptyState from "@/shared/components/ui/EmptyState";
+import { Card, CardHeader, CardBody } from "@/shared/components/ui/Card";
+import { Table, THead, TBody, TFoot, Tr, Th, Td } from "@/shared/components/ui/Table";
+import { PURCHASE_STATUS, PAYMENT_METHOD_LABELS } from "../lib/purchaseStatus";
 
 export default function PurchaseDetail() {
   const { id } = useParams<{ id: string }>();
@@ -40,8 +36,7 @@ export default function PurchaseDetail() {
 
   const currencySymbol = settings?.find((s) => s.key === "MONEDA_SIMBOLO")?.value ?? "$";
 
-  const fmt = (n: number) =>
-    `${currencySymbol}${n.toLocaleString("es-HN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const fmt = (n: number) => formatMoney(n, currencySymbol);
 
   const handleRegisterPayment = async () => {
     const amount = parseFloat(paymentAmount);
@@ -82,287 +77,295 @@ export default function PurchaseDetail() {
   };
 
   if (isLoading) return <Loading />;
-  if (error || !purchase)
-    return <p className="text-red-500 p-4">Error al cargar la compra.</p>;
+  if (error || !purchase) {
+    return (
+      <EmptyState
+        icon={<TriangleAlert className="h-5 w-5" strokeWidth={2} />}
+        title="No se pudo cargar la compra"
+        description="El registro no existe o la consulta al servidor falló."
+        action={
+          <Button variant="primary" onClick={() => navigate("/compras/lista")}>
+            Volver a la lista
+          </Button>
+        }
+      />
+    );
+  }
 
   const ap = purchase.accountsPayable;
-  const status = statusLabels[purchase.status];
+  const status = PURCHASE_STATUS[purchase.status];
+
+  const purchaseDate = new Date(purchase.date).toLocaleDateString("es-HN", {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  });
 
   return (
-    <div className="max-w-4xl mx-auto space-y-4">
-      <BackButton to="/compras/lista" />
-
-      {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-50">
-            Compra #{purchase.id}
-          </h2>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            {new Date(purchase.date).toLocaleDateString("es-HN", {
-              year: "numeric", month: "long", day: "numeric",
-            })}
-          </p>
-        </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className={`inline-block rounded-full px-3 py-1 text-xs font-medium ${status.class}`}>
-            {status.label}
-          </span>
-          {purchase.status !== "PAID" && purchase.status !== "CANCELLED" && (
-            <button
-              onClick={() => { setShowStatusForm(!showStatusForm); setShowPaymentForm(false); }}
-              className="flex items-center gap-1 text-sm rounded-lg border border-slate-300 dark:border-slate-600 px-3 py-1.5 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
-            >
-              <RefreshCw className="w-3.5 h-3.5" /> Estado
-            </button>
-          )}
-          {ap && ap.balance > 0 && (
-            <button
-              onClick={() => { setShowPaymentForm(!showPaymentForm); setShowStatusForm(false); }}
-              className="flex items-center gap-1 text-sm rounded-lg bg-vixo-500 hover:bg-vixo-600 px-3 py-1.5 text-white transition-colors"
-            >
-              <CreditCard className="w-3.5 h-3.5" /> Registrar pago
-            </button>
-          )}
-        </div>
+    <div className="mx-auto max-w-4xl space-y-8">
+      <div>
+        <BackButton to="/compras/lista" />
+        <PageHeader
+          eyebrow={`Compra · ${purchaseDate}`}
+          title={`Compra #${purchase.id}`}
+          action={
+            <>
+              <Badge tone={status.tone}>{status.label}</Badge>
+              {purchase.status !== "PAID" && purchase.status !== "CANCELLED" && (
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setShowStatusForm(!showStatusForm);
+                    setShowPaymentForm(false);
+                  }}
+                  icon={<RefreshCw className="h-3.5 w-3.5" strokeWidth={2} />}
+                >
+                  Estado
+                </Button>
+              )}
+              {ap && ap.balance > 0 && (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  onClick={() => {
+                    setShowPaymentForm(!showPaymentForm);
+                    setShowStatusForm(false);
+                  }}
+                  icon={<CreditCard className="h-3.5 w-3.5" strokeWidth={2} />}
+                >
+                  Registrar pago
+                </Button>
+              )}
+            </>
+          }
+        />
       </div>
 
-      {/* Cambiar estado (inline) */}
+      {/* Cambiar estado (en línea) */}
       {showStatusForm && (
-        <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-4 shadow-sm flex flex-wrap items-end gap-3">
-          <label className="grid gap-1 flex-1 min-w-[160px]">
-            <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Nuevo estado</span>
-            <select
+        <Card className="animate-scale-in">
+          <CardBody className="flex flex-wrap items-end gap-3">
+            <Select
+              label="Nuevo estado"
               value={newStatus}
               onChange={(e) => setNewStatus(e.target.value)}
-              className="rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-50 p-2 text-sm focus:outline-none focus:ring-2 focus:ring-vixo-500"
+              className="min-w-[180px]"
             >
-              <option value="">Seleccionar...</option>
-              {Object.entries(statusLabels)
+              <option value="">Seleccionar…</option>
+              {Object.entries(PURCHASE_STATUS)
                 .filter(([k]) => k !== purchase.status)
                 .map(([k, v]) => (
-                  <option key={k} value={k}>{v.label}</option>
+                  <option key={k} value={k}>
+                    {v.label}
+                  </option>
                 ))}
-            </select>
-          </label>
-          <button
-            onClick={handleUpdateStatus}
-            disabled={!newStatus || updateStatusMutation.isPending}
-            className="rounded-lg bg-vixo-500 hover:bg-vixo-600 px-4 py-2 text-white text-sm disabled:opacity-50 flex items-center gap-1 transition-colors"
-          >
-            <Save className="w-4 h-4" />
-            {updateStatusMutation.isPending ? "Guardando..." : "Guardar"}
-          </button>
-          <button
-            onClick={() => setShowStatusForm(false)}
-            className="rounded-lg border border-slate-300 dark:border-slate-600 px-4 py-2 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 text-sm flex items-center gap-1 transition-colors"
-          >
-            <X className="w-4 h-4" /> Cancelar
-          </button>
-        </div>
+            </Select>
+            <div className="flex gap-2">
+              <Button
+                variant="primary"
+                onClick={handleUpdateStatus}
+                disabled={!newStatus || updateStatusMutation.isPending}
+                icon={<Save className="h-4 w-4" strokeWidth={2} />}
+              >
+                {updateStatusMutation.isPending ? "Guardando…" : "Guardar"}
+              </Button>
+              <Button
+                variant="ghost"
+                onClick={() => setShowStatusForm(false)}
+                icon={<X className="h-4 w-4" strokeWidth={2} />}
+              >
+                Cancelar
+              </Button>
+            </div>
+          </CardBody>
+        </Card>
       )}
 
-      {/* Registrar pago (inline) */}
+      {/* Registrar pago (en línea) */}
       {showPaymentForm && (
-        <div className="rounded-lg border border-vixo-200 dark:border-vixo-800 bg-vixo-50 dark:bg-vixo-950 p-4 shadow-sm">
-          <h3 className="text-sm font-semibold text-vixo-800 dark:text-vixo-200 mb-3">Registrar Pago</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <label className="grid gap-1">
-              <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                Monto (saldo: {fmt(ap?.balance ?? 0)})
+        <Card className="animate-scale-in">
+          <CardHeader
+            eyebrow="Cuenta por pagar"
+            title="Registrar pago"
+            action={
+              <span className="tabular text-[13px] text-muted">
+                Saldo {fmt(ap?.balance ?? 0)}
               </span>
-              <input
+            }
+          />
+          <CardBody className="space-y-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <Input
+                label="Monto"
                 type="number"
                 min="0.01"
                 step="0.01"
                 placeholder="0.00"
                 value={paymentAmount}
                 onChange={(e) => setPaymentAmount(e.target.value)}
-                className="rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-50 p-2 text-sm focus:outline-none focus:ring-2 focus:ring-vixo-500"
               />
-            </label>
-            <label className="grid gap-1">
-              <span className="text-xs font-medium text-slate-700 dark:text-slate-300">Método</span>
-              <select
+              <Select
+                label="Método"
                 value={paymentMethod}
                 onChange={(e) => setPaymentMethod(e.target.value)}
-                className="rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-50 p-2 text-sm focus:outline-none focus:ring-2 focus:ring-vixo-500"
               >
-                <option value="CASH">Efectivo</option>
-                <option value="TRANSFER">Transferencia</option>
-                <option value="CARD">Tarjeta</option>
-                <option value="CHECK">Cheque</option>
-              </select>
-            </label>
-            <label className="grid gap-1">
-              <span className="text-xs font-medium text-slate-700 dark:text-slate-300">Referencia</span>
-              <input
+                {Object.entries(PAYMENT_METHOD_LABELS).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </Select>
+              <Input
+                label="Referencia"
                 type="text"
-                placeholder="Nº cheque, transferencia..."
+                placeholder="Nº cheque, transferencia…"
                 value={paymentReference}
                 onChange={(e) => setPaymentReference(e.target.value)}
-                className="rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-50 p-2 text-sm focus:outline-none focus:ring-2 focus:ring-vixo-500"
               />
-            </label>
-          </div>
-          <div className="flex gap-2 mt-3">
-            <button
-              onClick={handleRegisterPayment}
-              disabled={registerPaymentMutation.isPending}
-              className="rounded-lg bg-vixo-500 hover:bg-vixo-600 px-4 py-2 text-white text-sm disabled:opacity-50 flex items-center gap-1 transition-colors"
-            >
-              <Save className="w-4 h-4" />
-              {registerPaymentMutation.isPending ? "Guardando..." : "Confirmar pago"}
-            </button>
-            <button
-              onClick={() => setShowPaymentForm(false)}
-              className="rounded-lg border border-slate-300 dark:border-slate-600 px-4 py-2 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 text-sm flex items-center gap-1 transition-colors"
-            >
-              <X className="w-4 h-4" /> Cancelar
-            </button>
-          </div>
-        </div>
+            </div>
+            <div className="flex gap-2">
+              <Button
+                variant="primary"
+                onClick={handleRegisterPayment}
+                disabled={registerPaymentMutation.isPending}
+                icon={<Save className="h-4 w-4" strokeWidth={2} />}
+              >
+                {registerPaymentMutation.isPending ? "Guardando…" : "Confirmar pago"}
+              </Button>
+              <Button
+                variant="ghost"
+                onClick={() => setShowPaymentForm(false)}
+                icon={<X className="h-4 w-4" strokeWidth={2} />}
+              >
+                Cancelar
+              </Button>
+            </div>
+          </CardBody>
+        </Card>
       )}
 
-      {/* Info general */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-4">
-          <p className="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wide">Proveedor</p>
-          <p className="font-semibold text-slate-900 dark:text-slate-50 mt-1">{purchase.supplier.name}</p>
+      {/* Información general */}
+      <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="rounded-xl border border-line bg-surface px-5 py-4">
+          <dt className="eyebrow">Proveedor</dt>
+          <dd className="mt-2 font-medium text-ink">{purchase.supplier.name}</dd>
         </div>
-        <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-4">
-          <p className="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wide">Vencimiento</p>
-          <p className="font-semibold text-slate-900 dark:text-slate-50 mt-1">
+        <div className="rounded-xl border border-line bg-surface px-5 py-4">
+          <dt className="eyebrow">Vencimiento</dt>
+          <dd className="tabular mt-2 font-medium text-ink">
             {new Date(purchase.dueDate).toLocaleDateString("es-HN")}
-          </p>
+          </dd>
         </div>
-        <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-4">
-          <p className="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wide">Total</p>
-          <p className="text-xl font-bold text-vixo-600 dark:text-vixo-400 mt-1">{fmt(purchase.total)}</p>
+        <div className="rounded-xl border border-line bg-surface px-5 py-4">
+          <dt className="eyebrow">Total</dt>
+          <dd className="tabular mt-2 text-[1.375rem] font-semibold leading-none tracking-[-0.025em] text-ink">
+            {fmt(purchase.total)}
+          </dd>
         </div>
-      </div>
+      </dl>
 
       {/* Detalle de productos */}
-      <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-sm overflow-hidden">
-        <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-700">
-          <h3 className="font-semibold text-slate-900 dark:text-slate-50">Productos</h3>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 dark:bg-slate-900 text-xs text-slate-500 dark:text-slate-400 uppercase">
-              <tr>
-                <th className="px-4 py-2 text-left">Código</th>
-                <th className="px-4 py-2 text-left">Producto</th>
-                <th className="px-4 py-2 text-right">Cantidad</th>
-                <th className="px-4 py-2 text-right">Precio unit.</th>
-                <th className="px-4 py-2 text-right">Subtotal</th>
-              </tr>
-            </thead>
-            <tbody>
-              {purchase.details.map((d) => (
-                <tr key={d.id} className="border-t border-slate-100 dark:border-slate-700">
-                  <td className="px-4 py-3 text-slate-500 dark:text-slate-400 font-mono text-xs">{d.product.code}</td>
-                  <td className="px-4 py-3 text-slate-900 dark:text-slate-50">{d.product.name}</td>
-                  <td className="px-4 py-3 text-right text-slate-700 dark:text-slate-300">{d.quantity}</td>
-                  <td className="px-4 py-3 text-right text-slate-700 dark:text-slate-300">{fmt(d.unitPrice)}</td>
-                  <td className="px-4 py-3 text-right font-semibold text-slate-900 dark:text-slate-50">
-                    {fmt(d.quantity * d.unitPrice)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot className="bg-slate-50 dark:bg-slate-900 border-t border-slate-200 dark:border-slate-700">
-              <tr>
-                <td colSpan={4} className="px-4 py-3 text-right font-semibold text-slate-700 dark:text-slate-300">
-                  Total
-                </td>
-                <td className="px-4 py-3 text-right font-bold text-vixo-600 dark:text-vixo-400">
-                  {fmt(purchase.total)}
-                </td>
-              </tr>
-            </tfoot>
-          </table>
-        </div>
-      </div>
+      <section className="space-y-3">
+        <h2 className="eyebrow">Productos</h2>
+        <Table>
+          <THead>
+            <Tr>
+              <Th>Código</Th>
+              <Th>Producto</Th>
+              <Th align="right">Cantidad</Th>
+              <Th align="right">Precio unit.</Th>
+              <Th align="right">Subtotal</Th>
+            </Tr>
+          </THead>
+          <TBody>
+            {purchase.details.map((d) => (
+              <Tr key={d.id}>
+                <Td className="font-mono text-[12px] text-faint">{d.product.code}</Td>
+                <Td strong>{d.product.name}</Td>
+                <Td numeric>{d.quantity}</Td>
+                <Td numeric>{fmt(d.unitPrice)}</Td>
+                <Td numeric className="font-semibold text-ink">
+                  {fmt(d.quantity * d.unitPrice)}
+                </Td>
+              </Tr>
+            ))}
+          </TBody>
+          <TFoot>
+            <Tr>
+              <Td colSpan={4} align="right" className="eyebrow">
+                Total
+              </Td>
+              <Td numeric className="text-[15px] font-semibold text-ink">
+                {fmt(purchase.total)}
+              </Td>
+            </Tr>
+          </TFoot>
+        </Table>
+      </section>
 
-      {/* Cuentas por pagar y pagos */}
+      {/* Cuenta por pagar */}
       {ap && (
-        <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-sm overflow-hidden">
-          <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-700">
-            <h3 className="font-semibold text-slate-900 dark:text-slate-50">Cuenta por Pagar</h3>
-          </div>
+        <Card>
+          <CardHeader eyebrow="Contabilidad" title="Cuenta por pagar" />
 
-          {/* Resumen CxP */}
-          <div className="grid grid-cols-3 divide-x divide-slate-200 dark:divide-slate-700">
-            <div className="p-4 text-center">
-              <p className="text-xs text-slate-500 dark:text-slate-400">Total</p>
-              <p className="text-lg font-bold text-slate-900 dark:text-slate-50 mt-1">{fmt(ap.totalAmount)}</p>
+          <dl className="grid grid-cols-3 divide-x divide-line border-b border-line">
+            <div className="px-5 py-4">
+              <dt className="eyebrow">Total</dt>
+              <dd className="tabular mt-2 text-lg font-semibold leading-none tracking-[-0.02em] text-ink">
+                {fmt(ap.totalAmount)}
+              </dd>
             </div>
-            <div className="p-4 text-center">
-              <p className="text-xs text-slate-500 dark:text-slate-400">Pagado</p>
-              <p className="text-lg font-bold text-vixo-600 dark:text-vixo-400 mt-1">{fmt(ap.paidAmount)}</p>
+            <div className="px-5 py-4">
+              <dt className="eyebrow">Pagado</dt>
+              <dd className="tabular mt-2 text-lg font-semibold leading-none tracking-[-0.02em] text-ink">
+                {fmt(ap.paidAmount)}
+              </dd>
             </div>
-            <div className="p-4 text-center">
-              <p className="text-xs text-slate-500 dark:text-slate-400">Saldo</p>
-              <p className={`text-lg font-bold mt-1 ${ap.balance > 0 ? "text-red-600 dark:text-red-400" : "text-vixo-600 dark:text-vixo-400"}`}>
+            <div className="px-5 py-4">
+              <dt className="eyebrow">Saldo</dt>
+              <dd
+                className={`tabular mt-2 text-lg font-semibold leading-none tracking-[-0.02em] ${
+                  ap.balance > 0 ? "text-pale-red-fg" : "text-ink"
+                }`}
+              >
                 {fmt(ap.balance)}
-              </p>
+              </dd>
             </div>
-          </div>
+          </dl>
 
-          {/* Historial de pagos */}
-          {ap.payments && ap.payments.length > 0 && (
-            <div className="border-t border-slate-200 dark:border-slate-700">
-              <p className="px-4 py-2 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">
-                Historial de pagos
-              </p>
-              <table className="w-full text-sm">
-                <thead className="bg-slate-50 dark:bg-slate-900 text-xs text-slate-500 dark:text-slate-400">
-                  <tr>
-                    <th className="px-4 py-2 text-left">Fecha</th>
-                    <th className="px-4 py-2 text-left">Método</th>
-                    <th className="px-4 py-2 text-left">Referencia</th>
-                    <th className="px-4 py-2 text-right">Monto</th>
-                  </tr>
-                </thead>
-                <tbody>
+          {ap.payments && ap.payments.length > 0 ? (
+            <div>
+              <p className="eyebrow px-5 pb-2 pt-4">Historial de pagos</p>
+              <Table containerClassName="rounded-none border-0 border-t border-line">
+                <THead>
+                  <Tr>
+                    <Th>Fecha</Th>
+                    <Th>Método</Th>
+                    <Th>Referencia</Th>
+                    <Th align="right">Monto</Th>
+                  </Tr>
+                </THead>
+                <TBody>
                   {ap.payments.map((p) => (
-                    <tr key={p.id} className="border-t border-slate-100 dark:border-slate-700">
-                      <td className="px-4 py-3 text-slate-600 dark:text-slate-300">
+                    <Tr key={p.id}>
+                      <Td className="tabular" muted>
                         {new Date(p.date).toLocaleDateString("es-HN")}
-                      </td>
-                      <td className="px-4 py-3 text-slate-700 dark:text-slate-300">
-                        {paymentMethodLabels[p.paymentMethod] ?? p.paymentMethod}
-                      </td>
-                      <td className="px-4 py-3 text-slate-500 dark:text-slate-400">
-                        {p.reference ?? "—"}
-                      </td>
-                      <td className="px-4 py-3 text-right font-semibold text-vixo-600 dark:text-vixo-400">
+                      </Td>
+                      <Td>{PAYMENT_METHOD_LABELS[p.paymentMethod] ?? p.paymentMethod}</Td>
+                      <Td muted>{p.reference ?? "—"}</Td>
+                      <Td numeric className="font-semibold text-ink">
                         {fmt(p.amount)}
-                      </td>
-                    </tr>
+                      </Td>
+                    </Tr>
                   ))}
-                </tbody>
-              </table>
+                </TBody>
+              </Table>
             </div>
+          ) : (
+            <p className="px-5 py-8 text-center text-[13px] text-muted">Sin pagos registrados.</p>
           )}
-
-          {ap.payments?.length === 0 && (
-            <p className="px-4 py-6 text-center text-sm text-slate-400 dark:text-slate-500">
-              Sin pagos registrados
-            </p>
-          )}
-        </div>
+        </Card>
       )}
-
-      <div className="flex gap-2 pb-4">
-        <button
-          onClick={() => navigate("/compras/lista")}
-          className="rounded-lg border border-slate-300 dark:border-slate-600 px-4 py-2 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 text-sm transition-colors"
-        >
-          Volver a la lista
-        </button>
-      </div>
     </div>
   );
 }

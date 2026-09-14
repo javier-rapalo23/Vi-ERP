@@ -8,6 +8,10 @@ import { useEffect } from "react";
 import Loading from "@/shared/components/Loading";
 import BackButton from "@/shared/components/BackButton";
 import { Save, X } from "lucide-react";
+import PageHeader from "@/shared/components/ui/PageHeader";
+import Button from "@/shared/components/ui/Button";
+import Input from "@/shared/components/ui/Input";
+import Textarea from "@/shared/components/ui/Textarea";
 
 const schema = z.object({
   name: z.string().min(1, "El nombre es requerido"),
@@ -61,56 +65,53 @@ export default function PermissionForm() {
   if (isEditing && isLoading) return <Loading />;
 
   return (
-    <div className="max-w-2xl mx-auto">
-      <BackButton to="/mantenimientos/permisos" />
-      <div className="space-y-3 rounded border border-slate-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 p-6 shadow-sm">
-        <h2 className="text-2xl font-bold text-slate-700 dark:text-neutral-100">
-          {isEditing ? "Editar Permiso" : "Nuevo Permiso"}
-        </h2>
-
-        <form onSubmit={handleSubmit(onSubmit)} className="grid gap-4 mt-4">
-          <label className="grid gap-1">
-            <span className="text-sm font-medium text-slate-700 dark:text-neutral-300">Nombre</span>
-            <input
-              className="rounded border border-slate-200 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-slate-700 dark:text-neutral-100 p-2 focus:outline-none focus:ring-2 focus:ring-vixo-500"
-              {...register("name")}
-              placeholder="crear_producto"
-            />
-            {errors.name && <small className="text-red-600 dark:text-red-400">{errors.name.message}</small>}
-          </label>
-
-          <label className="grid gap-1">
-            <span className="text-sm font-medium text-slate-700 dark:text-neutral-300">Descripción</span>
-            <textarea
-              className="rounded border border-slate-200 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-slate-700 dark:text-neutral-100 p-2 focus:outline-none focus:ring-2 focus:ring-vixo-500"
-              {...register("description")}
-              placeholder="Permite crear nuevos productos en el inventario"
-              rows={3}
-            />
-            {errors.description && <small className="text-red-600 dark:text-red-400">{errors.description.message}</small>}
-          </label>
-
-          <div className="flex gap-2 mt-2">
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="rounded bg-vixo-500 px-4 py-2 text-white hover:bg-vixo-600 disabled:opacity-50 flex items-center gap-2 transition-colors"
-            >
-              <Save className="w-4 h-4" />
-              {isSubmitting ? "Guardando..." : "Guardar"}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => navigate("/mantenimientos/permisos")}
-              className="rounded border border-slate-200 dark:border-neutral-600 px-4 py-2 text-slate-700 dark:text-neutral-300 hover:bg-slate-100 dark:hover:bg-neutral-700 flex items-center gap-2 transition-colors"
-            >
-              <X className="w-4 h-4" />
-              Cancelar
-            </button>
-          </div>
-        </form>
+    <div className="mx-auto max-w-2xl space-y-8">
+      <div>
+        <BackButton to="/mantenimientos/permisos" />
+        <PageHeader
+          eyebrow={isEditing ? "Editar permiso" : "Nuevo permiso"}
+          title={isEditing ? permission?.name || "Editar permiso" : "Nuevo permiso"}
+          description="Un permiso nombra una acción concreta; los roles son los que la agrupan y la reparten."
+        />
       </div>
+
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+        <Input
+          label="Nombre"
+          placeholder="crear_producto"
+          className="font-mono"
+          hint="Usa minúsculas y guiones bajos, sin espacios."
+          error={errors.name?.message}
+          {...register("name")}
+        />
+
+        <Textarea
+          label="Descripción"
+          placeholder="Permite crear nuevos productos en el inventario"
+          rows={3}
+          error={errors.description?.message}
+          {...register("description")}
+        />
+
+        <div className="flex gap-2 border-t border-line pt-6">
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={isSubmitting}
+            icon={<Save className="h-4 w-4" strokeWidth={2} />}
+          >
+            {isSubmitting ? "Guardando…" : "Guardar"}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => navigate("/mantenimientos/permisos")}
+            icon={<X className="h-4 w-4" strokeWidth={2} />}
+          >
+            Cancelar
+          </Button>
+        </div>
+      </form>
     </div>
   );
 }

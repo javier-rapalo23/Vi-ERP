@@ -12,6 +12,12 @@ import { useState } from "react";
 import Loading from "@/shared/components/Loading";
 import BackButton from "@/shared/components/BackButton";
 import { Save, X, Plus, Trash2, Camera, Loader2 } from "lucide-react";
+import { formatMoney } from "@/shared/lib/format";
+import PageHeader from "@/shared/components/ui/PageHeader";
+import Button from "@/shared/components/ui/Button";
+import Input from "@/shared/components/ui/Input";
+import Select from "@/shared/components/ui/Select";
+import { Card, CardHeader, CardBody } from "@/shared/components/ui/Card";
 
 const schema = z.object({
   supplierId: z.number().min(1, "Selecciona un proveedor"),
@@ -195,95 +201,92 @@ export default function PurchaseForm() {
 
   if (isLoadingSuppliers || isLoadingProducts) return <Loading />;
 
+  const total = calculateTotal();
+  const fmt = (n: number) => formatMoney(n, currencySymbol);
+
   return (
-    <div className="max-w-5xl mx-auto">
-      <BackButton to="/compras" />
-      <div className="space-y-4">
-        <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-50">Nueva Compra</h2>
+    <div className="mx-auto max-w-5xl space-y-8">
+      <div>
+        <BackButton to="/compras" />
+        <PageHeader
+          eyebrow="Compras"
+          title="Nueva compra"
+          description="Registra la factura del proveedor; el inventario y la cuenta por pagar se actualizan al guardar."
+        />
+      </div>
 
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-          {/* Información general */}
-          <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-6 shadow-sm">
-            <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-50 mb-4">
-              Información General
-            </h3>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <label className="grid gap-1">
-                <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Proveedor *</span>
-                <select
-                  className="rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-50 p-2 focus:outline-none focus:ring-2 focus:ring-vixo-500 focus:border-vixo-500 transition-colors"
-                  {...register("supplierId", { valueAsNumber: true })}
-                >
-                  <option value="">Seleccionar...</option>
-                  {suppliers.filter((s) => s.isActive).map((supplier) => (
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+        {/* Información general */}
+        <Card>
+          <CardHeader eyebrow="Paso 1" title="Información general" />
+          <CardBody>
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+              <Select
+                label="Proveedor *"
+                error={errors.supplierId?.message ? String(errors.supplierId.message) : undefined}
+                {...register("supplierId", { valueAsNumber: true })}
+              >
+                <option value="">Seleccionar…</option>
+                {suppliers
+                  .filter((s) => s.isActive)
+                  .map((supplier) => (
                     <option key={supplier.id} value={supplier.id}>
                       {supplier.name}
                     </option>
                   ))}
-                </select>
-                {errors.supplierId && <small className="text-red-500">{String(errors.supplierId.message)}</small>}
-              </label>
+              </Select>
 
-              <label className="grid gap-1">
-                <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
-                  Fecha de Vencimiento *
-                </span>
-                <input
-                  type="date"
-                  className="rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-50 p-2 focus:outline-none focus:ring-2 focus:ring-vixo-500 focus:border-vixo-500 transition-colors"
-                  {...register("dueDate")}
-                />
-                {errors.dueDate && <small className="text-red-500">{String(errors.dueDate.message)}</small>}
-              </label>
+              <Input
+                label="Fecha de vencimiento *"
+                type="date"
+                error={errors.dueDate?.message ? String(errors.dueDate.message) : undefined}
+                {...register("dueDate")}
+              />
             </div>
-          </div>
+          </CardBody>
+        </Card>
 
-          {/* Agregar productos */}
-          <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-6 shadow-sm">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-50">
-                Agregar Productos
-              </h3>
-              
-              {/* Botón para analizar imagen con IA */}
-              <div className="relative">
+        {/* Agregar productos */}
+        <Card>
+          <CardHeader
+            eyebrow="Paso 2"
+            title="Agregar productos"
+            action={
+              <>
                 <input
                   type="file"
                   id="image-upload"
                   accept="image/*"
                   onChange={handleImageUpload}
                   disabled={isAnalyzing}
-                  className="hidden"
+                  className="sr-only"
                 />
                 <label
                   htmlFor="image-upload"
-                  className={`flex items-center gap-2 px-4 py-2 rounded-lg border border-vixo-500 text-vixo-600 dark:text-vixo-400 hover:bg-vixo-50 dark:hover:bg-vixo-950 transition-colors cursor-pointer ${
-                    isAnalyzing ? "opacity-50 cursor-not-allowed" : ""
+                  className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-sm border border-line bg-surface px-2.5 text-[13px] font-medium text-ink transition-all duration-200 ease-editorial hover:border-line-strong hover:bg-surface-2 ${
+                    isAnalyzing ? "pointer-events-none opacity-40" : ""
                   }`}
                 >
                   {isAnalyzing ? (
                     <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      <span className="text-sm font-medium">Analizando...</span>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={2} />
+                      Analizando…
                     </>
                   ) : (
                     <>
-                      <Camera className="w-4 h-4" />
-                      <span className="text-sm font-medium">Escanear con IA</span>
+                      <Camera className="h-3.5 w-3.5" strokeWidth={2} />
+                      Escanear con IA
                     </>
                   )}
                 </label>
-              </div>
-            </div>
-            
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-3 mb-3">
-              <span className="md:col-span-2 text-sm font-medium text-slate-700 dark:text-slate-300">Producto</span>
-              <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Cantidad</span>
-              <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Precio</span>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-              <select
+              </>
+            }
+          />
+          <CardBody>
+            <div className="grid grid-cols-1 items-end gap-3 md:grid-cols-4">
+              <Select
+                label="Producto"
+                className="md:col-span-2"
                 value={selectedProductId}
                 onChange={(e) => {
                   const id = parseInt(e.target.value);
@@ -293,109 +296,104 @@ export default function PurchaseForm() {
                     setUnitPrice(product.cost || product.price || 0);
                   }
                 }}
-                className="md:col-span-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-50 p-2 focus:outline-none focus:ring-2 focus:ring-vixo-500 focus:border-vixo-500 transition-colors"
               >
-                <option value="">Seleccionar producto...</option>
+                <option value="">Seleccionar producto…</option>
                 {products.map((product) => (
                   <option key={product.id} value={product.id}>
-                    {product.name || 'Sin nombre'} - Stock: {product.stock ?? 0}
+                    {product.name || "Sin nombre"} — Stock: {product.stock ?? 0}
                   </option>
                 ))}
-              </select>
+              </Select>
 
-              <input
+              <Input
+                label="Cantidad"
                 type="number"
-                placeholder="Cantidad"
                 min="1"
                 value={quantity}
                 onChange={(e) => setQuantity(parseInt(e.target.value) || 1)}
-                className="rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-50 p-2 focus:outline-none focus:ring-2 focus:ring-vixo-500 focus:border-vixo-500 transition-colors"
               />
 
-              <div className="flex gap-2">
-                <input
+              <div className="flex items-end gap-2">
+                <Input
+                  label="Precio"
                   type="number"
-                  placeholder="Precio"
                   min="0"
                   step="0.01"
                   value={unitPrice}
                   onChange={(e) => setUnitPrice(parseFloat(e.target.value) || 0)}
-                  className="flex-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-50 p-2 focus:outline-none focus:ring-2 focus:ring-vixo-500 focus:border-vixo-500 transition-colors"
                 />
-                <button
+                <Button
                   type="button"
+                  variant="primary"
                   onClick={addDetail}
-                  className="rounded-lg bg-vixo-500 hover:bg-vixo-600 px-3 py-2 text-white transition-colors shadow-sm"
+                  aria-label="Agregar producto"
+                  className="shrink-0 px-2.5"
                 >
-                  <Plus className="w-4 h-4" />
-                </button>
+                  <Plus className="h-4 w-4" strokeWidth={2} />
+                </Button>
               </div>
             </div>
-          </div>
+          </CardBody>
+        </Card>
 
-          {/* Lista de productos */}
-          {details.length > 0 && (
-            <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-6 shadow-sm">
-              <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-50 mb-4">
-                Productos ({details.length})
-              </h3>
-
-              <div className="space-y-2">
-                {details.map((detail) => (
-                  <div
-                    key={detail.productId}
-                    className="flex items-center justify-between p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 hover:border-vixo-300 dark:hover:border-vixo-700 transition-colors"
-                  >
-                    <div className="flex-1">
-                      <div className="font-medium text-slate-900 dark:text-slate-50">
-                        {detail.productName}
-                      </div>
-                      <div className="text-sm text-slate-600 dark:text-slate-300">
-                        {detail.quantity} x {currencySymbol}{detail.unitPrice.toFixed(2)} = {currencySymbol}{(detail.quantity * detail.unitPrice).toFixed(2)}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => removeDetail(detail.productId)}
-                      className="text-red-500 hover:text-red-600 dark:text-red-400 dark:hover:text-red-300 transition-colors"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+        {/* Lista de productos */}
+        {details.length > 0 && (
+          <Card>
+            <CardHeader eyebrow="Paso 3" title={`Productos (${details.length})`} />
+            <ul className="divide-y divide-line">
+              {details.map((detail) => (
+                <li
+                  key={detail.productId}
+                  className="flex items-center justify-between gap-4 px-5 py-3"
+                >
+                  <div className="min-w-0">
+                    <p className="font-medium text-ink">{detail.productName}</p>
+                    <p className="tabular mt-0.5 text-[13px] text-muted">
+                      {detail.quantity} × {fmt(detail.unitPrice)} ={" "}
+                      {fmt(detail.quantity * detail.unitPrice)}
+                    </p>
                   </div>
-                ))}
-              </div>
-
-              <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-700">
-                <div className="flex justify-between items-center text-lg font-bold text-slate-900 dark:text-slate-50">
-                  <span>Total:</span>
-                  <span className="text-vixo-600 dark:text-vixo-400">{currencySymbol}{calculateTotal().toFixed(2)}</span>
-                </div>
-              </div>
+                  <Button
+                    type="button"
+                    variant="quiet"
+                    size="sm"
+                    onClick={() => removeDetail(detail.productId)}
+                    aria-label={`Quitar ${detail.productName}`}
+                    className="shrink-0 hover:text-pale-red-fg"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" strokeWidth={2} />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+            <div className="flex items-baseline justify-between border-t border-line-strong bg-surface-2 px-5 py-4">
+              <span className="eyebrow">Total</span>
+              <span className="tabular text-[1.375rem] font-semibold leading-none tracking-[-0.025em] text-ink">
+                {fmt(total)}
+              </span>
             </div>
-          )}
+          </Card>
+        )}
 
-          {/* Botones */}
-          <div className="flex gap-2">
-            <button
-              type="submit"
-              disabled={isSubmitting || details.length === 0}
-              className="rounded-lg bg-vixo-500 hover:bg-vixo-600 active:bg-vixo-700 px-4 py-2 text-white font-medium shadow-sm disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 transition-colors"
-            >
-              <Save className="w-4 h-4" />
-              {isSubmitting ? "Guardando..." : "Guardar Compra"}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => navigate("/compras")}
-              className="rounded-lg border border-slate-300 dark:border-slate-600 px-4 py-2 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors flex items-center gap-2"
-            >
-              <X className="w-4 h-4" />
-              Cancelar
-            </button>
-          </div>
-        </form>
-      </div>
+        <div className="flex gap-2 border-t border-line pt-6">
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={isSubmitting || details.length === 0}
+            icon={<Save className="h-4 w-4" strokeWidth={2} />}
+          >
+            {isSubmitting ? "Guardando…" : "Guardar compra"}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => navigate("/compras")}
+            icon={<X className="h-4 w-4" strokeWidth={2} />}
+          >
+            Cancelar
+          </Button>
+        </div>
+      </form>
     </div>
   );
 }
