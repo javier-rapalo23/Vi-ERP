@@ -14,6 +14,7 @@ export { default as Kbd } from "./Kbd";
 export { default as Skeleton, SkeletonText } from "./Skeleton";
 export { default as PageHeader } from "./PageHeader";
 export { default as Pagination } from "./Pagination";
+export { default as Tabs } from "./Tabs";
 export { default as NavCard } from "./NavCard";
 export { Card, CardHeader, CardBody } from "./Card";
 export { Table, THead, TBody, TFoot, Tr, Th, Td, TableEmpty } from "./Table";

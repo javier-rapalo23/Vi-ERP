@@ -2,272 +2,180 @@ import { useParams } from "react-router-dom";
 import { useProductKardex } from "../services/productos.api";
 import BackButton from "@/shared/components/BackButton";
 import Loading from "@/shared/components/Loading";
-import { ArrowDownLeft, ArrowUpRight, Package } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, TriangleAlert, Inbox } from "lucide-react";
 import { useState } from "react";
+import { useSettings } from "@/modules/mantenimientos/services/configuration.api";
+import { formatMoney, formatCount } from "@/shared/lib/format";
+import PageHeader from "@/shared/components/ui/PageHeader";
+import StatTile from "@/shared/components/ui/StatTile";
+import EmptyState from "@/shared/components/ui/EmptyState";
+import Tabs from "@/shared/components/ui/Tabs";
+import { Table, THead, TBody, Tr, Th, Td, TableEmpty } from "@/shared/components/ui/Table";
+
+const TYPE_LABELS: Record<string, string> = { IN: "Entrada", OUT: "Salida" };
 
 export default function KardexProducto() {
   const { productId } = useParams();
   const id = productId ? parseInt(productId, 10) : 0;
   const { data: kardex, isLoading, error } = useProductKardex(id);
+  const { data: settings = [] } = useSettings();
   const [filterType, setFilterType] = useState<"ALL" | "IN" | "OUT">("ALL");
 
-  const getTypeColor = (type: string) => {
-    return type === "IN"
-      ? "text-green-600 dark:text-green-400"
-      : type === "OUT"
-      ? "text-red-600 dark:text-red-400"
-      : "text-blue-600 dark:text-blue-400";
-  };
-
-  const getTypeBgColor = (type: string) => {
-    return type === "IN"
-      ? "bg-green-50 dark:bg-green-900/20"
-      : type === "OUT"
-      ? "bg-red-50 dark:bg-red-900/20"
-      : "bg-blue-50 dark:bg-blue-900/20";
-  };
-
-  const getTypeLabel = (type: string) => {
-    return type === "IN" ? "Entrada" : type === "OUT" ? "Salida" : "Ajuste";
-  };
-
-  const getTypeIcon = (type: string) => {
-    return type === "IN" ? (
-      <ArrowUpRight className="w-4 h-4 text-green-600 dark:text-green-400" />
-    ) : (
-      <ArrowDownLeft className="w-4 h-4 text-red-600 dark:text-red-400" />
-    );
-  };
+  const currencySymbol =
+    settings.find((s) => s.key === "MONEDA_SIMBOLO")?.value?.trim() || "$";
+  const fmt = (n: number) => formatMoney(n, currencySymbol);
 
   if (isLoading) return <Loading />;
-  if (error) {
-    return (
-      <div className="max-w-7xl mx-auto">
-        <BackButton to="/inventario" />
-        <div className="rounded border border-red-300 bg-red-50 dark:bg-red-900/20 p-6 text-red-800 dark:text-red-200">
-          Error al cargar el kardex
-        </div>
-      </div>
-    );
-  }
 
-  if (!kardex) {
+  if (error || !kardex) {
     return (
-      <div className="max-w-7xl mx-auto">
+      <div className="mx-auto max-w-6xl">
         <BackButton to="/inventario" />
-        <div className="rounded border border-yellow-300 bg-yellow-50 dark:bg-yellow-900/20 p-6 text-yellow-800 dark:text-yellow-200">
-          No hay datos disponibles
-        </div>
+        <EmptyState
+          icon={
+            error ? (
+              <TriangleAlert className="h-5 w-5" strokeWidth={2} />
+            ) : (
+              <Inbox className="h-5 w-5" strokeWidth={2} />
+            )
+          }
+          title={error ? "No se pudo cargar el kardex" : "Sin datos disponibles"}
+          description={
+            error
+              ? "La consulta al servidor falló. Revisa la conexión e intenta de nuevo."
+              : "Este producto todavía no tiene movimientos de inventario."
+          }
+        />
       </div>
     );
   }
 
   const filteredLines =
-    filterType === "ALL"
-      ? kardex.lines
-      : kardex.lines.filter((line) => line.type === filterType);
+    filterType === "ALL" ? kardex.lines : kardex.lines.filter((line) => line.type === filterType);
+
+  const tabs = [
+    { value: "ALL" as const, label: "Todos", count: kardex.lines.length },
+    { value: "IN" as const, label: "Entradas", count: kardex.lines.filter((l) => l.type === "IN").length },
+    { value: "OUT" as const, label: "Salidas", count: kardex.lines.filter((l) => l.type === "OUT").length },
+  ];
 
   return (
-    <div className="max-w-7xl mx-auto">
-      <BackButton to="/inventario" />
-
-      {/* Header */}
-      <div className="space-y-4 mb-6">
-        <div className="flex items-center gap-3">
-          <Package className="w-8 h-8 text-vixo-600" />
-          <div>
-            <h1 className="text-3xl font-bold text-slate-700 dark:text-neutral-100">
-              Kardex
-            </h1>
-            <p className="text-sm text-slate-600 dark:text-slate-400">
-              {kardex.code} - {kardex.name}
-            </p>
-          </div>
-        </div>
+    <div className="mx-auto max-w-6xl space-y-8">
+      <div>
+        <BackButton to="/inventario" />
+        <PageHeader
+          eyebrow={`Kardex · ${kardex.code}`}
+          title={kardex.name}
+          description={`${formatCount(kardex.lines.length)} movimiento${kardex.lines.length === 1 ? "" : "s"} registrado${kardex.lines.length === 1 ? "" : "s"}.`}
+        />
       </div>
 
-      {/* Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-        <div className="rounded border border-slate-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 p-4">
-          <div className="text-sm text-slate-600 dark:text-slate-400">Stock Actual</div>
-          <div className="text-3xl font-bold text-slate-700 dark:text-neutral-100 mt-2">
-            {kardex.currentStock}
-          </div>
-          <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">unidades</div>
+      <section>
+        <h2 className="eyebrow mb-3">Posición actual</h2>
+        <div className="stagger grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <StatTile
+            label="Stock actual"
+            value={formatCount(kardex.currentStock)}
+            meta="Unidades en existencia"
+          />
+          <StatTile
+            label="Costo promedio"
+            value={fmt(kardex.averageCost)}
+            meta="Por unidad"
+          />
+          <StatTile
+            label="Valor total"
+            value={fmt(kardex.currentStock * kardex.averageCost)}
+            meta="Inventario valorizado"
+          />
         </div>
+      </section>
 
-        <div className="rounded border border-slate-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 p-4">
-          <div className="text-sm text-slate-600 dark:text-slate-400">Costo Promedio</div>
-          <div className="text-3xl font-bold text-slate-700 dark:text-neutral-100 mt-2">
-            ${kardex.averageCost.toFixed(2)}
-          </div>
-          <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">por unidad</div>
+      <section>
+        <h2 className="eyebrow mb-3">Movimiento acumulado</h2>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <StatTile
+            label="Entradas totales"
+            value={formatCount(kardex.totalEntriesQty)}
+            meta={`Valor ${fmt(kardex.totalEntriesValue)}`}
+            icon={<ArrowUpRight className="h-4 w-4" strokeWidth={2} />}
+          />
+          <StatTile
+            label="Salidas totales"
+            value={formatCount(kardex.totalExitsQty)}
+            meta={`Valor ${fmt(kardex.totalExitsValue)}`}
+            icon={<ArrowDownLeft className="h-4 w-4" strokeWidth={2} />}
+          />
         </div>
+      </section>
 
-        <div className="rounded border border-slate-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 p-4">
-          <div className="text-sm text-slate-600 dark:text-slate-400">Valor Total</div>
-          <div className="text-3xl font-bold text-slate-700 dark:text-neutral-100 mt-2">
-            ${(kardex.currentStock * kardex.averageCost).toFixed(2)}
-          </div>
-          <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">inventario</div>
-        </div>
-      </div>
+      <section className="space-y-4">
+        <Tabs items={tabs} value={filterType} onChange={setFilterType} ariaLabel="Filtrar movimientos" />
 
-      {/* Movement Summary */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
-        <div className="rounded border border-green-300 bg-green-50 dark:bg-green-900/20 p-4">
-          <div className="text-sm font-medium text-green-800 dark:text-green-200">Entradas Totales</div>
-          <div className="flex items-baseline gap-2 mt-2">
-            <span className="text-2xl font-bold text-green-700 dark:text-green-300">
-              {kardex.totalEntriesQty}
-            </span>
-            <span className="text-sm text-green-600 dark:text-green-400">unidades</span>
-          </div>
-          <div className="text-xs text-green-600 dark:text-green-400 mt-1">
-            Valor: ${kardex.totalEntriesValue.toFixed(2)}
-          </div>
-        </div>
-
-        <div className="rounded border border-red-300 bg-red-50 dark:bg-red-900/20 p-4">
-          <div className="text-sm font-medium text-red-800 dark:text-red-200">Salidas Totales</div>
-          <div className="flex items-baseline gap-2 mt-2">
-            <span className="text-2xl font-bold text-red-700 dark:text-red-300">
-              {kardex.totalExitsQty}
-            </span>
-            <span className="text-sm text-red-600 dark:text-red-400">unidades</span>
-          </div>
-          <div className="text-xs text-red-600 dark:text-red-400 mt-1">
-            Valor: ${kardex.totalExitsValue.toFixed(2)}
-          </div>
-        </div>
-      </div>
-
-      {/* Filter Buttons */}
-      <div className="flex gap-2 mb-6 border-b border-slate-300 dark:border-neutral-700 pb-3">
-        {(["ALL", "IN", "OUT"] as const).map((type) => (
-          <button
-            key={type}
-            onClick={() => setFilterType(type)}
-            className={`px-4 py-2 rounded font-medium transition ${
-              filterType === type
-                ? "bg-vixo-500 text-white"
-                : "bg-slate-100 dark:bg-neutral-700 text-slate-700 dark:text-neutral-300 hover:opacity-80"
-            }`}
-          >
-            {type === "ALL" ? "Todos" : type === "IN" ? "Entradas" : "Salidas"}
-            <span className="ml-2 text-sm opacity-75">
-              (
-              {type === "ALL"
-                ? kardex.lines.length
-                : kardex.lines.filter((l) => l.type === type).length}
-              )
-            </span>
-          </button>
-        ))}
-      </div>
-
-      {/* Movement Table */}
-      <div className="overflow-x-auto rounded border border-slate-300 dark:border-neutral-700">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-100 dark:bg-neutral-700 border-b border-slate-300 dark:border-neutral-600">
-            <tr>
-              <th className="px-4 py-3 text-left font-semibold text-slate-700 dark:text-neutral-100">
-                Fecha
-              </th>
-              <th className="px-4 py-3 text-left font-semibold text-slate-700 dark:text-neutral-100">
-                Referencia
-              </th>
-              <th className="px-4 py-3 text-left font-semibold text-slate-700 dark:text-neutral-100">
-                Tipo
-              </th>
-              <th className="px-4 py-3 text-right font-semibold text-slate-700 dark:text-neutral-100">
-                Cantidad
-              </th>
-              <th className="px-4 py-3 text-right font-semibold text-slate-700 dark:text-neutral-100">
-                Costo Unit.
-              </th>
-              <th className="px-4 py-3 text-right font-semibold text-slate-700 dark:text-neutral-100">
-                Valor
-              </th>
-              <th className="px-4 py-3 text-right font-semibold text-slate-700 dark:text-neutral-100">
-                Saldo
-              </th>
-              <th className="px-4 py-3 text-left font-semibold text-slate-700 dark:text-neutral-100">
-                Usuario
-              </th>
-            </tr>
-          </thead>
-          <tbody>
+        <Table>
+          <THead>
+            <Tr>
+              <Th>Fecha</Th>
+              <Th>Referencia</Th>
+              <Th>Tipo</Th>
+              <Th align="right">Cantidad</Th>
+              <Th align="right">Costo unit.</Th>
+              <Th align="right">Valor</Th>
+              <Th align="right">Saldo</Th>
+              <Th>Usuario</Th>
+            </Tr>
+          </THead>
+          <TBody>
             {filteredLines.length === 0 ? (
-              <tr>
-                <td colSpan={8} className="px-4 py-3 text-center text-slate-500 dark:text-slate-400">
-                  No hay movimientos para este filtro
-                </td>
-              </tr>
+              <TableEmpty colSpan={8}>No hay movimientos para este filtro.</TableEmpty>
             ) : (
-              filteredLines.map((line) => (
-                <tr
-                  key={line.id}
-                  className={`border-b border-slate-300 dark:border-neutral-700 hover:opacity-75 ${getTypeBgColor(
-                    line.type
-                  )}`}
-                >
-                  <td className="px-4 py-3 text-slate-700 dark:text-slate-300">
-                    {new Date(line.date).toLocaleDateString("es-ES", {
-                      year: "numeric",
-                      month: "2-digit",
-                      day: "2-digit",
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
-                  </td>
-                  <td className="px-4 py-3 text-slate-700 dark:text-slate-300">
-                    <span className="font-mono text-xs bg-white dark:bg-neutral-800 px-2 py-1 rounded">
-                      {line.reference}
-                    </span>
-                    {line.description && (
-                      <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                        {line.description}
-                      </div>
-                    )}
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-2">
-                      {getTypeIcon(line.type)}
-                      <span className={`font-medium ${getTypeColor(line.type)}`}>
-                        {getTypeLabel(line.type)}
+              filteredLines.map((line) => {
+                const isIn = line.type === "IN";
+                const Icon = isIn ? ArrowUpRight : ArrowDownLeft;
+                return (
+                  <Tr key={line.id} interactive>
+                    <Td className="tabular whitespace-nowrap" muted>
+                      {new Date(line.date).toLocaleString("es-HN", {
+                        year: "numeric",
+                        month: "2-digit",
+                        day: "2-digit",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </Td>
+                    <Td>
+                      <span className="font-mono text-[12px] text-ink">{line.reference}</span>
+                      {line.description && (
+                        <span className="mt-0.5 block text-[12px] text-muted">{line.description}</span>
+                      )}
+                    </Td>
+                    <Td>
+                      <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-2">
+                        <Icon
+                          className={isIn ? "h-3.5 w-3.5 text-pale-green-fg" : "h-3.5 w-3.5 text-pale-red-fg"}
+                          strokeWidth={2}
+                        />
+                        {TYPE_LABELS[line.type] ?? "Ajuste"}
                       </span>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-right font-semibold text-slate-700 dark:text-neutral-100">
-                    {line.quantity}
-                  </td>
-                  <td className="px-4 py-3 text-right text-slate-700 dark:text-slate-300">
-                    ${line.costPerUnit.toFixed(2)}
-                  </td>
-                  <td className="px-4 py-3 text-right font-medium text-slate-700 dark:text-neutral-100">
-                    ${line.transactionValue.toFixed(2)}
-                  </td>
-                  <td className="px-4 py-3 text-right font-bold text-vixo-600">
-                    {line.runningBalance}
-                  </td>
-                  <td className="px-4 py-3 text-slate-700 dark:text-slate-300">
-                    <span className="text-xs">{line.userName}</span>
-                  </td>
-                </tr>
-              ))
+                    </Td>
+                    <Td numeric className="font-medium text-ink">
+                      {formatCount(line.quantity)}
+                    </Td>
+                    <Td numeric>{fmt(line.costPerUnit)}</Td>
+                    <Td numeric>{fmt(line.transactionValue)}</Td>
+                    <Td numeric className="font-semibold text-ink">
+                      {formatCount(line.runningBalance)}
+                    </Td>
+                    <Td muted className="text-[12px]">
+                      {line.userName}
+                    </Td>
+                  </Tr>
+                );
+              })
             )}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Footer Info */}
-      <div className="mt-6 p-4 rounded bg-slate-100/30 dark:bg-neutral-700/30 text-sm text-slate-600 dark:text-slate-400">
-        <p>
-          Total de movimientos: <strong>{kardex.lines.length}</strong> | Entradas:{" "}
-          <strong>{kardex.totalEntriesQty}</strong> | Salidas: <strong>{kardex.totalExitsQty}</strong>
-        </p>
-      </div>
+          </TBody>
+        </Table>
+      </section>
     </div>
   );
 }

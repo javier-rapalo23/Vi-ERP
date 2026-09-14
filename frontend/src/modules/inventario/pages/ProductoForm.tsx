@@ -8,6 +8,9 @@ import BackButton from "@/shared/components/BackButton";
 import Loading from "@/shared/components/Loading";
 import { useEffect } from "react";
 import { Save, X } from "lucide-react";
+import PageHeader from "@/shared/components/ui/PageHeader";
+import Button from "@/shared/components/ui/Button";
+import Input from "@/shared/components/ui/Input";
 
 const productCodeRegex = /^[A-Za-z0-9_-]{3,30}$/;
 const barcodeRegex = /^\d{8,14}$/;
@@ -103,120 +106,99 @@ export default function ProductoForm() {
   if (isEditing && isLoading) return <Loading />;
 
   return (
-    <div className="max-w-2xl mx-auto">
-      <BackButton to="/inventario" />
-      <div className="space-y-3 rounded border border-slate-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 p-6 shadow-sm">
-        <h2 className="text-2xl font-bold text-slate-700 dark:text-neutral-100">
-          {isEditing ? "Editar Producto" : "Nuevo Producto"}
-        </h2>
-
-        <form onSubmit={handleSubmit(onSubmit)} className="grid gap-4 mt-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <label className="grid gap-1">
-              <span className="text-sm font-medium text-slate-700 dark:text-neutral-300">Código de producto</span>
-              <input
-                className="rounded border border-slate-300 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-slate-700 dark:text-neutral-100 p-2 focus:outline-none focus:ring-2 focus:ring-vixo-500"
-                {...register("code")}
-                placeholder="PRD-001"
-              />
-              <small className="text-xs text-slate-500 dark:text-slate-400">Único. 3-30 caracteres: letras, números, - o _.</small>
-              {errors.code && <small className="text-red-500">{errors.code.message}</small>}
-            </label>
-
-            <label className="grid gap-1">
-              <span className="text-sm font-medium text-slate-700 dark:text-neutral-300">Código de barras (opcional)</span>
-              <input
-                className="rounded border border-slate-300 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-slate-700 dark:text-neutral-100 p-2 focus:outline-none focus:ring-2 focus:ring-vixo-500"
-                {...register("barcode")}
-                placeholder="7501031311309"
-              />
-              <small className="text-xs text-slate-500 dark:text-slate-400">Único. Solo dígitos de 8 a 14.</small>
-              {errors.barcode && <small className="text-red-500">{errors.barcode.message}</small>}
-            </label>
-
-            <label className="grid gap-1 md:col-span-2">
-              <span className="text-sm font-medium text-slate-700 dark:text-neutral-300">Nombre</span>
-              <input
-                className="rounded border border-slate-300 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-slate-700 dark:text-neutral-100 p-2 focus:outline-none focus:ring-2 focus:ring-vixo-500"
-                {...register("name")}
-                placeholder="Producto de ejemplo"
-              />
-              {errors.name && <small className="text-red-500">{errors.name.message}</small>}
-            </label>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <label className="grid gap-1">
-              <span className="text-sm font-medium text-slate-700 dark:text-neutral-300">Precio</span>
-              <input
-                type="number"
-                step="0.01"
-                className="rounded border border-slate-300 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-slate-700 dark:text-neutral-100 p-2 focus:outline-none focus:ring-2 focus:ring-vixo-500"
-                {...register("price", { valueAsNumber: true })}
-                placeholder="0.00"
-              />
-              {errors.price && <small className="text-red-500">{errors.price.message}</small>}
-            </label>
-
-            <label className="grid gap-1">
-              <span className="text-sm font-medium text-slate-700 dark:text-neutral-300">Costo</span>
-              <input
-                type="number"
-                step="0.01"
-                className="rounded border border-slate-300 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-slate-700 dark:text-neutral-100 p-2 focus:outline-none focus:ring-2 focus:ring-vixo-500"
-                {...register("cost", { valueAsNumber: true })}
-                placeholder="0.00"
-              />
-              {errors.cost && <small className="text-red-500">{errors.cost.message}</small>}
-            </label>
-
-            <label className="grid gap-1">
-              <span className="text-sm font-medium text-slate-700 dark:text-neutral-300">Stock (opcional)</span>
-              <input
-                type="number"
-                className="rounded border border-slate-300 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-slate-700 dark:text-neutral-100 p-2 focus:outline-none focus:ring-2 focus:ring-vixo-500"
-                {...register("stock", { valueAsNumber: true })}
-                placeholder="0"
-              />
-              {errors.stock && <small className="text-red-500">{errors.stock.message}</small>}
-            </label>
-          </div>
-
-          <div className="grid grid-cols-1 gap-4">
-            <label className="grid gap-1">
-              <span className="text-sm font-medium text-slate-700 dark:text-neutral-300">Stock Mínimo (opcional)</span>
-              <input
-                type="number"
-                className="rounded border border-slate-300 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-slate-700 dark:text-neutral-100 p-2 focus:outline-none focus:ring-2 focus:ring-vixo-500"
-                {...register("minStock", { valueAsNumber: true })}
-                placeholder="0"
-              />
-              <small className="text-xs text-slate-500 dark:text-slate-400">Unidades que activan alerta de stock bajo. Defecto: 0</small>
-              {errors.minStock && <small className="text-red-500">{errors.minStock.message}</small>}
-            </label>
-          </div>
-
-          <div className="flex gap-2 mt-2">
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="rounded bg-vixo-500 hover:bg-vixo-600 active:bg-vixo-700 px-4 py-2 text-white font-medium disabled:opacity-50 flex items-center gap-2 transition-colors"
-            >
-              <Save className="w-4 h-4" />
-              {isSubmitting ? "Guardando..." : "Guardar"}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => navigate("/inventario")}
-              className="rounded border border-slate-300 dark:border-neutral-600 px-4 py-2 text-slate-700 dark:text-neutral-300 hover:bg-slate-100 dark:hover:bg-neutral-700 flex items-center gap-2"
-            >
-              <X className="w-4 h-4" />
-              Cancelar
-            </button>
-          </div>
-        </form>
+    <div className="mx-auto max-w-2xl space-y-8">
+      <div>
+        <BackButton to="/inventario" />
+        <PageHeader
+          eyebrow={isEditing ? "Editar producto" : "Nuevo producto"}
+          title={isEditing ? product?.name || "Editar producto" : "Nuevo producto"}
+          description="El código identifica al producto en el sistema; el código de barras es el que lee el escáner del POS."
+        />
       </div>
+
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+          <Input
+            label="Código de producto"
+            placeholder="PRD-001"
+            className="font-mono"
+            hint="Único. 3–30 caracteres: letras, números, - o _."
+            error={errors.code?.message}
+            {...register("code")}
+          />
+
+          <Input
+            label="Código de barras (opcional)"
+            placeholder="7501031311309"
+            className="font-mono"
+            hint="Único. Solo dígitos, de 8 a 14."
+            error={errors.barcode?.message}
+            {...register("barcode")}
+          />
+
+          <Input
+            label="Nombre"
+            placeholder="Producto de ejemplo"
+            className="md:col-span-2"
+            error={errors.name?.message}
+            {...register("name")}
+          />
+        </div>
+
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+          <Input
+            label="Precio"
+            type="number"
+            step="0.01"
+            placeholder="0.00"
+            error={errors.price?.message}
+            {...register("price", { valueAsNumber: true })}
+          />
+          <Input
+            label="Costo"
+            type="number"
+            step="0.01"
+            placeholder="0.00"
+            error={errors.cost?.message}
+            {...register("cost", { valueAsNumber: true })}
+          />
+          <Input
+            label="Stock (opcional)"
+            type="number"
+            placeholder="0"
+            error={errors.stock?.message}
+            {...register("stock", { valueAsNumber: true })}
+          />
+        </div>
+
+        <Input
+          label="Stock mínimo (opcional)"
+          type="number"
+          placeholder="0"
+          hint="Unidades que activan la alerta de stock bajo. Por defecto: 0."
+          error={errors.minStock?.message}
+          {...register("minStock", { valueAsNumber: true })}
+        />
+
+        <div className="flex gap-2 border-t border-line pt-6">
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={isSubmitting}
+            icon={<Save className="h-4 w-4" strokeWidth={2} />}
+          >
+            {isSubmitting ? "Guardando…" : "Guardar"}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => navigate("/inventario")}
+            icon={<X className="h-4 w-4" strokeWidth={2} />}
+          >
+            Cancelar
+          </Button>
+        </div>
+      </form>
     </div>
   );
 }

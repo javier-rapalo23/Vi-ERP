@@ -33,29 +33,6 @@ export default {
           line: v('--accent-line'),
         },
 
-        /**
-         * PUENTE DE COMPATIBILIDAD — en proceso de retiro.
-         * Solo quedan sin migrar las 4 páginas de `inventario`, que aún usan
-         * clases `vixo-*`. La escala se mantiene para que no pierdan el color,
-         * pero retonalizada al verde salvia desaturado del sistema editorial en
-         * lugar del #22C55E original.
-         * Al migrar inventario a los tokens semánticos, eliminar este bloque.
-         */
-        vixo: {
-          50: '#F5F8F4',
-          100: '#E8F0E7',
-          200: '#CFDFCD',
-          300: '#AFC8AC',
-          400: '#8AAC87',
-          500: '#628F5F',
-          600: '#4A7347',
-          700: '#3A5B38',
-          800: '#2F482D',
-          900: '#273B26',
-          950: '#131F13',
-          DEFAULT: '#628F5F',
-        },
-
         // --- Pastels semánticos: solo para tags, alertas y badges ---
         pale: {
           'red-bg': v('--pale-red-bg'),
