@@ -13,6 +13,7 @@ import configurationRoutes from "./presentation/routes/configurationRoutes";
 import customerRoutes from "./presentation/routes/customerRoutes";
 import shiftRoutes from "./presentation/routes/shiftRoutes";
 import dashboardRoutes from "./presentation/routes/dashboardRoutes";
+import fiscalRoutes from "./presentation/routes/fiscalRoutes";
 import { swaggerSpec, swaggerUi } from "./presentation/routes/swagger";
 import { config } from "./config/env";
 import logger from "./config/logger";
@@ -77,6 +78,7 @@ app.use("/api/ai", aiRoutes);
 app.use("/api/configuration", configurationRoutes);
 app.use("/api/customers", customerRoutes);
 app.use("/api/cajas", shiftRoutes);
+app.use("/api/fiscal", fiscalRoutes);
 
 // Manejo de rutas no encontradas
 app.use((req, res) => {

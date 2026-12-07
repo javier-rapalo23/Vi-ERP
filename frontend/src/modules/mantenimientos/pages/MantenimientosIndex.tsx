@@ -1,4 +1,4 @@
-import { Users, Shield, KeyRound, Settings } from "lucide-react";
+import { Users, Shield, KeyRound, Settings, FileBadge } from "lucide-react";
 import PageHeader from "@/shared/components/ui/PageHeader";
 import NavCard from "@/shared/components/ui/NavCard";
 
@@ -26,6 +26,12 @@ const modules = [
     description: "Datos del negocio, moneda, impuestos y facturación.",
     link: "/mantenimientos/configuracion",
     Icon: Settings,
+  },
+  {
+    title: "CAI",
+    description: "Autorizaciones de numeración del SAR para facturas, notas y boletas.",
+    link: "/mantenimientos/cai",
+    Icon: FileBadge,
   },
 ];
 

@@ -95,6 +95,10 @@ async function main() {
     { name: "permisos.anular", description: "Anular permisos" },
     // IA
     { name: "ia.crear", description: "Usar análisis de IA" },
+    // Fiscal (estándar fiscal §12.2)
+    { name: "fiscal.emitir", description: "Emitir documentos fiscales" },
+    { name: "fiscal.anular", description: "Anular documentos fiscales" },
+    { name: "fiscal.nota", description: "Emitir notas de crédito y débito" },
   ];
 
   for (const permission of permissionCatalog) {
@@ -124,6 +128,7 @@ async function main() {
     "ventas.crear",
     "ventas.editar",
     "ventas.anular",
+    "fiscal.emitir",
     "clientes.ver",
     "clientes.crear",
     "clientes.editar",

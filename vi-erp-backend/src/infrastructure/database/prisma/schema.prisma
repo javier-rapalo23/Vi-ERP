@@ -113,6 +113,7 @@ model Sale {
   shift              Shift?              @relation(fields: [shiftId], references: [id])
   details            SaleDetail[]
   accountsReceivable AccountsReceivable?
+  fiscalDocument     FiscalDocument?
 }
 
 model SaleDetail {
@@ -194,6 +195,7 @@ model Purchase {
   supplier        Supplier         @relation(fields: [supplierId], references: [id])
   details         PurchaseDetail[]
   accountsPayable AccountsPayable?
+  fiscalDocument  FiscalDocument?
 }
 
 model PurchaseDetail {
@@ -309,4 +311,92 @@ model LoginAttempt {
 
   @@index([email, createdAt])
   @@index([ipAddress, createdAt])
+}
+
+// ─── Estándar fiscal (SAR Honduras) ─────────────────────────────────────────────
+// Ver estandar-fiscal.md y PLAN_ESTANDAR_FISCAL.md. Los CHECK, el índice único parcial
+// "FiscalCai_activo_por_tipo" y la forma de origen del documento están escritos a mano en la
+// migración 20261207000100_fiscal_fase1: Prisma no los modela. Si `prisma migrate dev` propone
+// borrarlos, quitar esas líneas de la migración generada.
+
+/// Autorización de numeración del SAR (§4). Agotado, vencido y disponibles se calculan con
+/// `evaluarCai`, nunca se guardan (FIS-CAI-08).
+model FiscalCai {
+  id                    Int              @id @default(autoincrement())
+  tipoDocumento         String
+  codigo                String           @unique
+  codigoEstablecimiento String
+  codigoPuntoEmision    String
+  codigoTipoDocumento   String
+  rangoDesde            Int
+  rangoHasta            Int
+  fechaLimite           DateTime         @db.Date
+  modo                  String           @default("SISTEMA")
+  estado                String           @default("activo")
+  ultimoCorrelativo     Int
+  alertaPorcentaje      Int              @default(80)
+  alertaDiasPrevios     Int              @default(30)
+  notas                 String?
+  creadoPor             Int?
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+  documentos            FiscalDocument[]
+}
+
+/// Documento fiscal emitido (§6). Ampara exactamente una transacción, o corrige otro documento
+/// (notas). Lo emitido no cambia; solo `estado` y los campos de anulación se escriben después.
+model FiscalDocument {
+  id                     Int              @id @default(autoincrement())
+  caiId                  Int
+  tipoDocumento          String
+  correlativo            Int
+  numeroCompleto         String           @unique
+  estado                 String           @default("emitido")
+  fechaEmision           DateTime         @db.Date
+  businessDate           DateTime         @db.Date
+  emitidoEn              DateTime         @default(now())
+  emitidoPor             Int?
+  saleTransactionId      Int?             @unique
+  purchaseTransactionId  Int?             @unique
+  documentoOrigenId      Int?
+  notaMotivo             String?
+  importeExento          Decimal          @default(0) @db.Decimal(12, 2)
+  importeExonerado       Decimal          @default(0) @db.Decimal(12, 2)
+  importeGravado15       Decimal          @default(0) @db.Decimal(12, 2)
+  isv15                  Decimal          @default(0) @db.Decimal(12, 2)
+  importeGravado18       Decimal          @default(0) @db.Decimal(12, 2)
+  isv18                  Decimal          @default(0) @db.Decimal(12, 2)
+  total                  Decimal          @db.Decimal(12, 2)
+  moneda                 String
+  snapshot               Json
+  formatoVersion         Int
+  anuladoEn              DateTime?
+  anuladoPor             Int?
+  anulacionMotivo        String?
+  copiaFisicaResguardada Boolean          @default(false)
+  copiaFisicaUbicacion   String?
+  cai                    FiscalCai        @relation(fields: [caiId], references: [id], onDelete: Restrict)
+  sale                   Sale?            @relation(fields: [saleTransactionId], references: [id], onDelete: Restrict)
+  purchase               Purchase?        @relation(fields: [purchaseTransactionId], references: [id], onDelete: Restrict)
+  documentoOrigen        FiscalDocument?  @relation("NotasDelDocumento", fields: [documentoOrigenId], references: [id], onDelete: Restrict)
+  notas                  FiscalDocument[] @relation("NotasDelDocumento")
+
+  @@unique([caiId, correlativo])
+  @@index([tipoDocumento, fechaEmision])
+  @@index([documentoOrigenId])
+}
+
+/// Bitácora fiscal (§12.1). Sin llaves foráneas: sobrevive a lo que menciona (FIS-AUD-02).
+model FiscalAuditLog {
+  id          Int      @id @default(autoincrement())
+  accion      String
+  documentoId Int?
+  caiId       Int?
+  usuarioId   Int?
+  detalle     Json?
+  createdAt   DateTime @default(now())
+
+  @@index([documentoId])
+  @@index([caiId])
+  @@index([createdAt])
 }

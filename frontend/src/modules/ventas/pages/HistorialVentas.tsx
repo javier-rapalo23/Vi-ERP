@@ -9,6 +9,7 @@ import { ReceiptText, Package, DollarSign, TrendingUp, Calendar, TriangleAlert }
 import { Fragment, useState } from "react";
 import { toast } from "sonner";
 import { formatMoney, formatCount } from "@/shared/lib/format";
+import { printInvoice } from "@/shared/lib/invoicePrint";
 import PageHeader from "@/shared/components/ui/PageHeader";
 import Button from "@/shared/components/ui/Button";
 import Input from "@/shared/components/ui/Input";
@@ -53,115 +54,17 @@ export default function HistorialVentas() {
     return "Efectivo";
   }
 
-  function escapeHtml(value: string) {
-    return value
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/\"/g, "&quot;")
-      .replace(/'/g, "&#39;");
-  }
-
   async function handleReprint(ventaId: number) {
     try {
       const data = await getVentaFactura(ventaId);
-      const invoice = data.invoice;
-      const isTicket = invoice.format === "TICKET";
-
-      const printWindow = window.open("", "_blank", "width=900,height=700");
-      if (!printWindow) {
+      // Reimpresión solo desde el snapshot guardado al emitir (FIS-SNP-02).
+      if (!printInvoice(data.invoice)) {
         toast.error("No se pudo abrir la ventana de impresion");
-        return;
       }
-
-      const rows = invoice.lines
-        .map(
-          (line) => `
-            <tr>
-              <td style="padding:8px;border-bottom:1px solid #EAEAEA;">${escapeHtml(line.productName)}</td>
-              <td style="padding:8px;border-bottom:1px solid #EAEAEA;text-align:center;">${escapeHtml(line.productCode || "-")}</td>
-              <td style="padding:8px;border-bottom:1px solid #EAEAEA;text-align:center;">${line.quantity}</td>
-              <td style="padding:8px;border-bottom:1px solid #EAEAEA;text-align:right;">${invoice.currency.symbol}${Number(line.unitPrice).toFixed(2)}</td>
-              <td style="padding:8px;border-bottom:1px solid #EAEAEA;text-align:right;">${invoice.currency.symbol}${Number(line.lineTotal).toFixed(2)}</td>
-            </tr>
-          `
-        )
-        .join("");
-
-      const html = `
-        <!doctype html>
-        <html lang="es">
-          <head>
-            <meta charset="utf-8" />
-            <title>Factura ${escapeHtml(invoice.invoiceNumber)}</title>
-            <style>
-              @page { size: ${isTicket ? "80mm auto" : "A4"}; margin: ${isTicket ? "8mm" : "16mm"}; }
-              body { font-family: Arial, sans-serif; margin: ${isTicket ? "0" : "24px"}; color: #111111; max-width: ${isTicket ? "78mm" : "none"}; }
-              h1 { margin: 0; font-size: 24px; }
-              .muted { color: #787774; }
-              .row { display: flex; justify-content: space-between; gap: 12px; margin-top: 8px; }
-              table { width: 100%; border-collapse: collapse; margin-top: 16px; }
-              .totals { margin-top: 16px; margin-left: ${isTicket ? "0" : "auto"}; width: ${isTicket ? "100%" : "320px"}; }
-              .totals .line { display: flex; justify-content: space-between; padding: 4px 0; }
-              .totals .strong { font-weight: 700; font-size: 18px; border-top: 1px solid #DFDEDA; margin-top: 6px; padding-top: 8px; }
-            </style>
-          </head>
-          <body>
-            <h1>${escapeHtml(invoice.company.name || "Vi-ERP")}</h1>
-            ${invoice.company.rtn ? `<div class="muted">RTN: ${escapeHtml(invoice.company.rtn)}</div>` : ""}
-            ${invoice.company.address ? `<div class="muted">${escapeHtml(invoice.company.address)}</div>` : ""}
-            ${invoice.company.phone ? `<div class="muted">Tel: ${escapeHtml(invoice.company.phone)}</div>` : ""}
-            ${invoice.fiscal?.cai ? `<div class="muted">CAI: ${escapeHtml(invoice.fiscal.cai)}</div>` : ""}
-            ${invoice.fiscal?.validUntil ? `<div class="muted">Limite fiscal: ${new Date(invoice.fiscal.validUntil).toLocaleDateString("es-HN")}</div>` : ""}
-
-            <div class="row" style="margin-top:16px;">
-              <div>
-                <div><strong>Factura:</strong> ${escapeHtml(invoice.invoiceNumber)}</div>
-                <div><strong>Fecha:</strong> ${new Date(invoice.date).toLocaleString("es-HN")}</div>
-              </div>
-              <div>
-                <div><strong>Cliente:</strong> ${escapeHtml(invoice.customer.name)}</div>
-                ${invoice.customer.phone ? `<div><strong>Tel:</strong> ${escapeHtml(invoice.customer.phone)}</div>` : ""}
-                ${invoice.customer.email ? `<div><strong>Email:</strong> ${escapeHtml(invoice.customer.email)}</div>` : ""}
-              </div>
-            </div>
-
-            <table>
-              <thead>
-                <tr>
-                  <th style="text-align:left;padding:8px;border-bottom:2px solid #111111;">Producto</th>
-                  <th style="text-align:center;padding:8px;border-bottom:2px solid #111111;">Codigo</th>
-                  <th style="text-align:center;padding:8px;border-bottom:2px solid #111111;">Cant.</th>
-                  <th style="text-align:right;padding:8px;border-bottom:2px solid #111111;">Precio</th>
-                  <th style="text-align:right;padding:8px;border-bottom:2px solid #111111;">Total</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${rows}
-              </tbody>
-            </table>
-
-            <div class="totals">
-              <div class="line"><span>Subtotal</span><span>${invoice.currency.symbol}${Number(invoice.subtotal).toFixed(2)}</span></div>
-              <div class="line"><span>${escapeHtml(invoice.tax.name)} (${invoice.tax.rate}%)</span><span>${invoice.currency.symbol}${Number(invoice.tax.amount).toFixed(2)}</span></div>
-              <div class="line strong"><span>Total</span><span>${invoice.currency.symbol}${Number(invoice.total).toFixed(2)}</span></div>
-              <div class="line"><span>Metodo de pago</span><span>${paymentMethodLabel(invoice.paymentMethod)}</span></div>
-              <div class="line"><span>Moneda</span><span>${escapeHtml(invoice.currency.name)}</span></div>
-            </div>
-          </body>
-        </html>
-      `;
-
-      printWindow.document.open();
-      printWindow.document.write(html);
-      printWindow.document.close();
-      printWindow.focus();
-      printWindow.print();
     } catch (error: any) {
       toast.error(error?.response?.data?.error ?? "No se pudo reimprimir la factura");
     }
   }
-
 
   if (isLoading) return <Loading />;
   if (error || !data || !data.pagination) {
@@ -448,7 +351,15 @@ export default function HistorialVentas() {
                 return (
                   <Fragment key={venta.id}>
                     <Tr interactive>
-                      <Td strong>{venta.invoiceNumber || `#${venta.id}`}</Td>
+                      <Td strong>
+                        {venta.fiscalDocument?.numeroCompleto ?? venta.invoiceNumber ?? `#${venta.id}`}
+                        {venta.fiscalDocument && (
+                          <span className="block text-[11px] font-normal text-muted">
+                            Control {venta.invoiceNumber}
+                            {venta.fiscalDocument.estado === "anulado" && " · Anulada"}
+                          </span>
+                        )}
+                      </Td>
                       <Td className="tabular" muted>
                         {new Date(venta.date).toLocaleString("es-HN")}
                       </Td>

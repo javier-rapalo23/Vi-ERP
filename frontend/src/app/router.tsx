@@ -20,6 +20,7 @@ const RoleForm = lazy(() => import("@/modules/mantenimientos/pages/RoleForm"));
 const PermissionsList = lazy(() => import("@/modules/mantenimientos/pages/PermissionsList"));
 const PermissionForm = lazy(() => import("@/modules/mantenimientos/pages/PermissionForm"));
 const ConfigurationPage = lazy(() => import("@/modules/mantenimientos/pages/ConfigurationPage"));
+const CaiPage = lazy(() => import("@/modules/mantenimientos/pages/CaiPage"));
 
 // Ventas
 const VentasIndex = lazy(() => import("@/modules/ventas/pages/VentasIndex"));
@@ -255,6 +256,14 @@ export const router = createBrowserRouter([
             element: (
               <Protected roles={["admin"]}>
                 <ConfigurationPage />
+              </Protected>
+            ),
+          },
+          {
+            path: "cai",
+            element: (
+              <Protected roles={["admin"]}>
+                <CaiPage />
               </Protected>
             ),
           },

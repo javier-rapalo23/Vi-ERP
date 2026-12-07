@@ -32,8 +32,23 @@ export type SaleDetail = {
   product: SaleDetailProduct | null;
 };
 
+export type SaleFiscalDocumentSummary = {
+  id: number;
+  numeroCompleto: string;
+  estado: string;
+  tipoDocumento: string;
+  fechaEmision: Date;
+};
+
+/** Quién emite y, en CAI de talonario, el número tecleado (FIS-NUM-06). */
+export type SaleCreationContext = {
+  usuarioId?: number | null;
+  numeroTalonario?: number | null;
+};
+
 export type SaleResult = {
   id: number;
+  /** Correlativo interno (`V-000123`); en ventas anteriores al estándar, el número `FAC-…`. */
   invoiceNumber: string | null;
   date: Date;
   total: number;
@@ -42,6 +57,7 @@ export type SaleResult = {
   invoiceSnapshot: unknown;
   customer: SaleCustomer | null;
   details: SaleDetail[];
+  fiscalDocument?: SaleFiscalDocumentSummary | null;
 };
 
 export type SalesHistoryResult = {
@@ -66,7 +82,7 @@ export type PeriodTotals = {
 };
 
 export interface ISaleRepository {
-  create(sale: Sale): Promise<SaleResult>;
+  create(sale: Sale, contexto?: SaleCreationContext): Promise<SaleResult>;
   findAll(filters?: SalesHistoryFilters): Promise<SalesHistoryResult>;
   findById(id: number): Promise<SaleResult | null>;
   getTotalsByPeriod(): Promise<PeriodTotals>;

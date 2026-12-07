@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { useRegistrarVenta } from "../services/pos.api";
 import { useSettings } from "@/modules/mantenimientos/services/configuration.api";
+import { useEstadoCai } from "@/modules/mantenimientos/services/cai.api";
 import { useClientes } from "@/modules/ventas/services/clientes.api";
 import { useCurrentShift } from "@/modules/ventas/services/shifts.api";
 import ShiftStatusCard from "@/modules/ventas/components/ShiftStatusCard";
@@ -14,12 +15,14 @@ import {
   Banknote, ArrowLeftRight, Printer, TriangleAlert, PackageSearch,
 } from "lucide-react";
 import Button from "@/shared/components/ui/Button";
+import Input from "@/shared/components/ui/Input";
 import Badge from "@/shared/components/ui/Badge";
 import Modal from "@/shared/components/ui/Modal";
 import Skeleton from "@/shared/components/ui/Skeleton";
 import EmptyState from "@/shared/components/ui/EmptyState";
 import { Card, CardHeader, CardBody } from "@/shared/components/ui/Card";
 import { formatMoney } from "@/shared/lib/format";
+import { printInvoice, type InvoiceSnapshot } from "@/shared/lib/invoicePrint";
 
 type Item = {
   id: number;
@@ -29,40 +32,6 @@ type Item = {
   code?: string;
   barcode?: string | null;
   stock?: number;
-};
-
-type InvoiceItem = {
-  productId: number;
-  name: string;
-  code?: string;
-  quantity: number;
-  unitPrice: number;
-  lineTotal: number;
-};
-
-type InvoiceData = {
-  saleId: number;
-  invoiceNumber: string;
-  invoiceFormat: "TICKET" | "PDF";
-  date: string;
-  paymentMethod: "CASH" | "TRANSFER" | "CARD";
-  customerName: string;
-  customerPhone?: string | null;
-  customerEmail?: string | null;
-  companyName: string;
-  companyRtn?: string;
-  companyAddress?: string;
-  companyPhone?: string;
-  fiscalCai?: string;
-  fiscalValidUntil?: string;
-  items: InvoiceItem[];
-  subtotal: number;
-  taxName: string;
-  taxRate: number;
-  taxAmount: number;
-  total: number;
-  currencySymbol: string;
-  currencyName: string;
 };
 
 // Presentacion de los metodos de pago y atajos: fuera del componente,
@@ -81,15 +50,23 @@ const SHORTCUTS = [
   { keys: ["Ctrl", "Supr"], label: "Limpiar" },
 ];
 
+function round2(value: number) {
+  return Math.round(Math.abs(value) * 100 + 1e-7) / 100 * Math.sign(value || 1);
+}
+
 export default function POS() {
   const [items, setItems] = useState<Item[]>([]);
   const [query, setQuery] = useState("");
   const [barcodeQuery, setBarcodeQuery] = useState("");
-  const [lastInvoice, setLastInvoice] = useState<InvoiceData | null>(null);
+  const [lastInvoice, setLastInvoice] = useState<InvoiceSnapshot | null>(null);
   const [customerQuery, setCustomerQuery] = useState("");
   const [customerDropdownOpen, setCustomerDropdownOpen] = useState(false);
   const [selectedCustomerId, setSelectedCustomerId] = useState<number | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<"CASH" | "TRANSFER" | "CARD">("CASH");
+  const [numeroTalonario, setNumeroTalonario] = useState("");
+  // Estado del CAI de factura: el POS avisa antes de cobrar si no se va a poder emitir (FIS-PRV-03).
+  const { data: estadoCai } = useEstadoCai("factura");
+  const esTalonario = estadoCai?.configurado === true && estadoCai.modo === "TALONARIO";
   const [openShiftDialogOpen, setOpenShiftDialogOpen] = useState(false);
   const [closeShiftDialogOpen, setCloseShiftDialogOpen] = useState(false);
   const [chargeModalOpen, setChargeModalOpen] = useState(false);
@@ -296,7 +273,11 @@ export default function POS() {
   const rawTaxRate = Number(settingsMap.IMPUESTO_TASA);
   const taxRate = Number.isFinite(rawTaxRate) ? rawTaxRate : 15;
   const taxDecimal = taxRate / 100;
-  const taxAmount = total * taxDecimal;
+  // Mismo redondeo que la emisión: ISV por línea, a 2 decimales (desgloseIsv del backend).
+  const taxAmount = items.reduce(
+    (acc, i) => acc + round2(round2(i.cantidad * i.price) * taxDecimal),
+    0
+  );
   const grandTotal = total + taxAmount;
 
   const currencySymbol = settingsMap.MONEDA_SIMBOLO?.trim() || "$";
@@ -408,117 +389,16 @@ export default function POS() {
     setItems((s) => s.filter((_, i) => i !== index));
   }
 
-  function escapeHtml(value: string) {
-    return value
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/\"/g, "&quot;")
-      .replace(/'/g, "&#39;");
-  }
-
   function paymentMethodLabel(method: "CASH" | "TRANSFER" | "CARD") {
     if (method === "TRANSFER") return "Transferencia";
     if (method === "CARD") return "Tarjeta";
     return "Efectivo";
   }
 
-  function printInvoice(invoice: InvoiceData) {
-    const printWindow = window.open("", "_blank", "width=900,height=700");
-
-    if (!printWindow) {
+  function imprimirFactura(invoice: InvoiceSnapshot) {
+    if (!printInvoice(invoice)) {
       toast.error("No se pudo abrir la ventana de impresión");
-      return;
     }
-
-    const invoiceRows = invoice.items
-      .map(
-        (item) => `
-          <tr>
-            <td style="padding:8px;border-bottom:1px solid #e2e8f0;">${escapeHtml(item.name)}</td>
-            <td style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:center;">${escapeHtml(item.code || "-")}</td>
-            <td style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:center;">${item.quantity}</td>
-            <td style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:right;">${invoice.currencySymbol}${item.unitPrice.toFixed(2)}</td>
-            <td style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:right;">${invoice.currencySymbol}${item.lineTotal.toFixed(2)}</td>
-          </tr>
-        `
-      )
-      .join("");
-
-    const companyName = invoice.companyName;
-    const companyAddress = invoice.companyAddress || "";
-    const companyPhone = invoice.companyPhone || "";
-    const isTicket = invoice.invoiceFormat === "TICKET";
-
-    const printContent = `
-      <!doctype html>
-      <html lang="es">
-        <head>
-          <meta charset="utf-8" />
-          <title>Factura ${escapeHtml(invoice.invoiceNumber)}</title>
-          <style>
-            @page { size: ${isTicket ? "80mm auto" : "A4"}; margin: ${isTicket ? "8mm" : "16mm"}; }
-            body { font-family: Arial, sans-serif; margin: ${isTicket ? "0" : "24px"}; color: #0f172a; max-width: ${isTicket ? "78mm" : "none"}; }
-            h1 { margin: 0; font-size: 24px; }
-            .muted { color: #475569; }
-            .row { display: flex; justify-content: space-between; gap: 12px; margin-top: 8px; }
-            table { width: 100%; border-collapse: collapse; margin-top: 16px; }
-            .totals { margin-top: 16px; margin-left: ${isTicket ? "0" : "auto"}; width: ${isTicket ? "100%" : "320px"}; }
-            .totals .line { display: flex; justify-content: space-between; padding: 4px 0; }
-            .totals .strong { font-weight: 700; font-size: 18px; border-top: 1px solid #cbd5e1; margin-top: 6px; padding-top: 8px; }
-          </style>
-        </head>
-        <body>
-          <h1>${escapeHtml(companyName)}</h1>
-          ${invoice.companyRtn ? `<div class="muted">RTN: ${escapeHtml(invoice.companyRtn)}</div>` : ""}
-          ${companyAddress ? `<div class="muted">${escapeHtml(companyAddress)}</div>` : ""}
-          ${companyPhone ? `<div class="muted">Tel: ${escapeHtml(companyPhone)}</div>` : ""}
-          ${invoice.fiscalCai ? `<div class="muted">CAI: ${escapeHtml(invoice.fiscalCai)}</div>` : ""}
-          ${invoice.fiscalValidUntil ? `<div class="muted">Limite fiscal: ${new Date(invoice.fiscalValidUntil).toLocaleDateString("es-HN")}</div>` : ""}
-
-          <div class="row" style="margin-top:16px;">
-            <div>
-              <div><strong>Factura:</strong> ${escapeHtml(invoice.invoiceNumber)}</div>
-              <div><strong>Fecha:</strong> ${new Date(invoice.date).toLocaleString("es-HN")}</div>
-            </div>
-            <div>
-              <div><strong>Cliente:</strong> ${escapeHtml(invoice.customerName)}</div>
-              ${invoice.customerPhone ? `<div><strong>Tel:</strong> ${escapeHtml(invoice.customerPhone)}</div>` : ""}
-              ${invoice.customerEmail ? `<div><strong>Email:</strong> ${escapeHtml(invoice.customerEmail)}</div>` : ""}
-            </div>
-          </div>
-
-          <table>
-            <thead>
-              <tr>
-                <th style="text-align:left;padding:8px;border-bottom:2px solid #0f172a;">Producto</th>
-                <th style="text-align:center;padding:8px;border-bottom:2px solid #0f172a;">Código</th>
-                <th style="text-align:center;padding:8px;border-bottom:2px solid #0f172a;">Cant.</th>
-                <th style="text-align:right;padding:8px;border-bottom:2px solid #0f172a;">Precio</th>
-                <th style="text-align:right;padding:8px;border-bottom:2px solid #0f172a;">Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${invoiceRows}
-            </tbody>
-          </table>
-
-          <div class="totals">
-            <div class="line"><span>Subtotal</span><span>${invoice.currencySymbol}${invoice.subtotal.toFixed(2)}</span></div>
-            <div class="line"><span>${escapeHtml(invoice.taxName)} (${invoice.taxRate}%)</span><span>${invoice.currencySymbol}${invoice.taxAmount.toFixed(2)}</span></div>
-            <div class="line strong"><span>Total</span><span>${invoice.currencySymbol}${invoice.total.toFixed(2)}</span></div>
-            <div class="line"><span>Metodo de pago</span><span>${paymentMethodLabel(invoice.paymentMethod)}</span></div>
-            <div class="line"><span>Moneda</span><span>${escapeHtml(invoice.currencyName)}</span></div>
-          </div>
-        </body>
-      </html>
-    `;
-
-    printWindow.document.open();
-    printWindow.document.write(printContent);
-    printWindow.document.close();
-    printWindow.focus();
-    printWindow.print();
   }
 
   async function cobrar() {
@@ -529,6 +409,13 @@ export default function POS() {
 
     if (!selectedCustomer) {
       toast.error("Selecciona un cliente para registrar la venta");
+      return;
+    }
+
+    // FIS-NUM-06: con CAI de talonario, el número impreso es obligatorio.
+    const talonario = Number(numeroTalonario);
+    if (esTalonario && (!Number.isInteger(talonario) || talonario <= 0)) {
+      toast.error("Escribe el número del talonario para esta factura");
       return;
     }
 
@@ -571,57 +458,25 @@ export default function POS() {
         customerId: selectedCustomer.id,
         paymentMethod,
         products: items.map((it) => ({ id: it.id, quantity: it.cantidad, price: it.price })),
+        ...(esTalonario && { numeroTalonario: talonario }),
       };
 
       const response = await registrar.mutateAsync(payload);
       const saleData = response?.data;
       const snapshot = saleData?.invoiceSnapshot;
 
-      const invoiceItems: InvoiceItem[] = cartSnapshot.map((item) => ({
-        productId: item.id,
-        name: item.name,
-        code: item.code,
-        quantity: item.cantidad,
-        unitPrice: item.price,
-        lineTotal: item.cantidad * item.price,
-      }));
-
-      const subtotal = invoiceItems.reduce((acc, current) => acc + current.lineTotal, 0);
-      const computedTax = subtotal * taxDecimal;
-      const computedTotal = subtotal + computedTax;
-
-      const invoice: InvoiceData = {
-        saleId: saleData?.id ?? Date.now(),
-        invoiceNumber: String(saleData?.invoiceNumber || `#${saleData?.id ?? Date.now()}`),
-        invoiceFormat: snapshot?.format === "PDF" ? "PDF" : "TICKET",
-        date: saleData?.date ?? new Date().toISOString(),
-        paymentMethod: snapshot?.paymentMethod || saleData?.paymentMethod || paymentMethod,
-        customerName: selectedCustomer.name,
-        customerPhone: selectedCustomer.phone,
-        customerEmail: selectedCustomer.email,
-        companyName: snapshot?.company?.name || settingsMap.EMPRESA_NOMBRE?.trim() || "Vi-ERP",
-        companyRtn: snapshot?.company?.rtn || settingsMap.EMPRESA_RTN?.trim() || "",
-        companyAddress: snapshot?.company?.address || settingsMap.EMPRESA_DIRECCION?.trim() || "",
-        companyPhone: snapshot?.company?.phone || settingsMap.EMPRESA_TELEFONO?.trim() || "",
-        fiscalCai: snapshot?.fiscal?.cai || settingsMap.FACTURA_CAI?.trim() || "",
-        fiscalValidUntil: snapshot?.fiscal?.validUntil || settingsMap.FACTURA_FECHA_LIMITE?.trim() || "",
-        items: invoiceItems,
-        subtotal,
-        taxName: snapshot?.tax?.name || taxName,
-        taxRate: typeof snapshot?.tax?.rate === "number" ? snapshot.tax.rate : taxRate,
-        taxAmount: typeof snapshot?.tax?.amount === "number" ? snapshot.tax.amount : computedTax,
-        total: typeof snapshot?.total === "number" ? snapshot.total : saleData?.total ?? computedTotal,
-        currencySymbol: snapshot?.currency?.symbol || currencySymbol,
-        currencyName: snapshot?.currency?.name || currencyName,
-      };
-
-      setLastInvoice(invoice);
+      // La factura se imprime solo desde el snapshot emitido por el servidor (FIS-SNP-02, FIS-IMP-03).
+      setLastInvoice(snapshot ?? null);
       toast.success("Venta registrada exitosamente");
       setItems([]);
+      setNumeroTalonario("");
       focusBarcodeInput(true);
       await queryClient.invalidateQueries({ queryKey: ["productos"] });
+      await queryClient.invalidateQueries({ queryKey: ["fiscal-cai-estado"] });
     } catch (error: any) {
       toast.error(resolveSaleErrorMessage(error));
+      // El rechazo puede deberse al CAI (vencido, agotado, número de talonario usado).
+      await queryClient.invalidateQueries({ queryKey: ["fiscal-cai-estado"] });
     }
   }
 
@@ -1070,6 +925,33 @@ export default function POS() {
                 </p>
               )}
 
+              {estadoCai && !estadoCai.puedeEmitir && (
+                <p className="mt-3 text-[13px] text-pale-red-fg">
+                  No se puede facturar: {estadoCai.motivoNoEmision}
+                </p>
+              )}
+
+              {esTalonario && (
+                <div className="mt-3">
+                  <Input
+                    label="Número del talonario"
+                    type="number"
+                    min={1}
+                    inputMode="numeric"
+                    value={numeroTalonario}
+                    onChange={(e) => setNumeroTalonario(e.target.value)}
+                    hint="El correlativo impreso en la factura física, sin establecimiento ni punto."
+                  />
+                </div>
+              )}
+
+              {estadoCai?.configurado && estadoCai.puedeEmitir && estadoCai.proximoNumero && (
+                <p className="mt-3 text-[11px] text-faint">
+                  Próxima factura: <span className="tabular">{estadoCai.proximoNumero}</span> (si otra caja factura
+                  antes, sale con el siguiente)
+                </p>
+              )}
+
               <div className="mt-3 flex gap-2">
                 <Button
                   variant="primary"
@@ -1096,7 +978,7 @@ export default function POS() {
                 <Button
                   variant="secondary"
                   fullWidth
-                  onClick={() => printInvoice(lastInvoice)}
+                  onClick={() => imprimirFactura(lastInvoice)}
                   className="mt-2"
                   icon={<Printer className="h-3.5 w-3.5" strokeWidth={2} />}
                 >

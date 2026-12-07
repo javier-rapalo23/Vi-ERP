@@ -1,5 +1,6 @@
 import api from "@/shared/api/axios";
 import { useQuery } from "@tanstack/react-query";
+import type { InvoiceSnapshot } from "@/shared/lib/invoicePrint";
 
 export type VentasHistoryFilters = {
   dateFrom?: string;
@@ -13,7 +14,10 @@ export type VentasHistoryFilters = {
 
 export type VentaHistorial = {
   id: number;
+  /** Correlativo interno (`V-000123`); en ventas anteriores al estándar, el número `FAC-…`. */
   invoiceNumber: string;
+  /** Documento fiscal emitido: su número es el que vale ante el SAR. */
+  fiscalDocument?: { id: number; numeroCompleto: string; estado: "emitido" | "anulado" } | null;
   customerId: number;
   paymentMethod: "CASH" | "TRANSFER" | "CARD";
   total: number;
@@ -56,51 +60,7 @@ export type VentasHistoryResponse = {
 export type StoredInvoiceResponse = {
   saleId: number;
   invoiceNumber: string;
-  invoice: {
-    saleId: number;
-    invoiceNumber: string;
-    date: string;
-    paymentMethod?: "CASH" | "TRANSFER" | "CARD";
-    customer: {
-      id: number;
-      name: string;
-      phone?: string | null;
-      email?: string | null;
-    };
-    company: {
-      name: string;
-      rtn?: string;
-      address?: string;
-      phone?: string;
-    };
-    fiscal?: {
-      cai?: string;
-      rangeStart?: number;
-      rangeEnd?: number;
-      validUntil?: string;
-    };
-    format?: "TICKET" | "PDF";
-    currency: {
-      symbol: string;
-      name: string;
-    };
-    tax: {
-      name: string;
-      rate: number;
-      amount: number;
-    };
-    lines: Array<{
-      id: number;
-      productId: number;
-      productName: string;
-      productCode: string;
-      quantity: number;
-      unitPrice: number;
-      lineTotal: number;
-    }>;
-    subtotal: number;
-    total: number;
-  };
+  invoice: InvoiceSnapshot;
 };
 
 export type PeriodTotals = {

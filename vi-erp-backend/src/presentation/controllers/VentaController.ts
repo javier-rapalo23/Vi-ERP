@@ -4,6 +4,9 @@ import { SaleRepository } from "../../infrastructure/database/repositories/Venta
 import { createSaleSchema, CreateSaleInput } from "../validators/ventaValidator";
 import logger from "../../config/logger";
 import { SaleStatus } from "@prisma/client";
+import { prisma } from "../../infrastructure/database/client";
+import { FiscalError } from "../../infrastructure/fiscal/fiscalConfig";
+import { registrarBitacoraFiscalSinFallar } from "../../infrastructure/fiscal/emisionFiscal";
 
 function getRequestUserContext(req: Request) {
   return {
@@ -77,7 +80,10 @@ export const createSale = async (req: Request, res: Response) => {
     
     const saleRepository = new SaleRepository();
     const useCase = new RegisterSaleUseCase(saleRepository);
-    const result = await useCase.execute(validatedData);
+    const result = await useCase.execute(validatedData, {
+      usuarioId: userContext.userId,
+      numeroTalonario: validatedData.numeroTalonario ?? null,
+    });
 
     logger.info("sale.create.succeeded", {
       event: "sale.create.succeeded",
@@ -85,6 +91,7 @@ export const createSale = async (req: Request, res: Response) => {
       ...userContext,
       saleId: result.id,
       invoiceNumber: result.invoiceNumber,
+      numeroFiscal: result.fiscalDocument?.numeroCompleto ?? null,
       total: result.total,
       status: result.status,
     });
@@ -104,15 +111,19 @@ export const createSale = async (req: Request, res: Response) => {
       });
     }
 
+    if (err instanceof FiscalError) {
+      logger.warn("sale.create.fiscal_error", {
+        event: "sale.create.fiscal_error",
+        requestId,
+        ...userContext,
+        code: err.code,
+        reason: err.message,
+      });
+      return res.status(err.status).json({ error: err.message, code: err.code });
+    }
+
     const message = String(err?.message || "");
-    if (
-      message.includes("Stock insuficiente") ||
-      message.includes("Producto no disponible") ||
-      message.includes("Configuracion fiscal incompleta") ||
-      message.includes("Rango de facturacion") ||
-      message.includes("fecha limite") ||
-      message.includes("Correlativo fuera de rango")
-    ) {
+    if (message.includes("Stock insuficiente") || message.includes("Producto no disponible")) {
       logger.warn("sale.create.business_error", {
         event: "sale.create.business_error",
         requestId,
@@ -219,6 +230,11 @@ export const getSalesTotalsByPeriod = async (req: Request, res: Response) => {
   }
 };
 
+/**
+ * Reimpresión (FIS-SNP-02): lee solo el snapshot guardado al emitir; lo único vivo es el estado y el
+ * motivo de anulación. Cada impresión queda en la bitácora fiscal, sin detener la impresión si la
+ * bitácora falla (FIS-IMP-06).
+ */
 export const getSaleInvoice = async (req: Request, res: Response) => {
   try {
     const saleId = parseInt(req.params.id);
@@ -228,20 +244,34 @@ export const getSaleInvoice = async (req: Request, res: Response) => {
     }
 
     const saleRepository = new SaleRepository();
-    const sale = await saleRepository.findById(saleId);
+    const sale = await saleRepository.findInvoice(saleId);
 
     if (!sale) {
       return res.status(404).json({ error: "Venta no encontrada" });
     }
 
-    if (!sale.invoiceSnapshot) {
+    const documento = sale.fiscalDocument;
+    // Ventas anteriores a la fase 1 sin documento: su snapshot quedó en la venta.
+    const snapshot = documento?.snapshot ?? sale.invoiceSnapshot;
+    if (!snapshot || typeof snapshot !== "object") {
       return res.status(404).json({ error: "Factura no disponible para reimpresion" });
     }
 
+    const formato = typeof req.query.formato === "string" ? req.query.formato.toUpperCase() : null;
+    await registrarBitacoraFiscalSinFallar(prisma, {
+      accion: "reimpresion",
+      documentoId: documento?.id ?? null,
+      caiId: documento?.caiId ?? null,
+      usuarioId: Number(req.user?.id) || null,
+      detalle: { saleId: sale.id, numero: documento?.numeroCompleto ?? sale.invoiceNumber, formato },
+    });
+
     res.json({
       saleId: sale.id,
-      invoiceNumber: sale.invoiceNumber,
-      invoice: sale.invoiceSnapshot,
+      invoiceNumber: documento?.numeroCompleto ?? sale.invoiceNumber,
+      invoice: documento
+        ? { ...(snapshot as Record<string, unknown>), estado: documento.estado, anulacionMotivo: documento.anulacionMotivo }
+        : snapshot,
     });
   } catch (err: any) {
     logger.error("Error fetching sale invoice:", err);

@@ -8,6 +8,8 @@ const roleFallbackPermissions: Record<string, string[]> = {
     "ventas.crear",
     "ventas.editar",
     "ventas.anular",
+    // §12.2: emitir es de cajero/editor; anular y notas, solo admin.
+    "fiscal.emitir",
     "cajas.ver",
     "cajas.crear",
     "cajas.editar",
@@ -41,7 +43,54 @@ function hasPermission(permissionNames: Set<string>, moduleKey: string, actionKe
   return permissionNames.has(exact) || permissionNames.has(wildcard) || permissionNames.has(all);
 }
 
-export function requirePermission(moduleKey: string, actionKey: "ver" | "crear" | "editar" | "anular") {
+export type PermissionAction = "ver" | "crear" | "editar" | "anular" | "emitir" | "nota";
+
+/**
+ * `true` si el usuario autenticado tiene el permiso. El rol `admin` los tiene todos (también los
+ * fiscales, como indica el §12.2). Los permisos de la base se suman a los de respaldo por rol.
+ */
+export async function userHasPermission(
+  authUser: { id?: number; role?: string } | undefined,
+  moduleKey: string,
+  actionKey: PermissionAction
+): Promise<boolean> {
+  if (!authUser?.id) return false;
+
+  const roleName = String(authUser.role || "").toLowerCase();
+  if (roleName === "admin") return true;
+
+  const userWithPermissions = await prisma.user.findUnique({
+    where: { id: authUser.id },
+    include: {
+      userRoles: {
+        include: {
+          role: {
+            include: {
+              rolePermissions: {
+                include: {
+                  permission: true,
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  const dbPermissions =
+    userWithPermissions?.userRoles.flatMap((ur) =>
+      ur.role.rolePermissions.map((rp) => rp.permission.name.toLowerCase())
+    ) || [];
+
+  const fallbackPermissions = roleFallbackPermissions[roleName] || [];
+  const permissionNames = new Set<string>([...dbPermissions, ...fallbackPermissions]);
+
+  return hasPermission(permissionNames, moduleKey.toLowerCase(), actionKey.toLowerCase());
+}
+
+/** FIS-PER-01: el permiso se comprueba en el servidor y se responde 403. */
+export function requirePermission(moduleKey: string, actionKey: PermissionAction) {
   return async (req: Request, res: Response, next: NextFunction) => {
     try {
       const authUser = req.user;
@@ -50,42 +99,7 @@ export function requirePermission(moduleKey: string, actionKey: "ver" | "crear" 
         return res.status(401).json({ error: "No autorizado" });
       }
 
-      const roleName = String(authUser.role || "").toLowerCase();
-      if (roleName === "admin") {
-        return next();
-      }
-
-      const userWithPermissions = await prisma.user.findUnique({
-        where: { id: authUser.id },
-        include: {
-          userRoles: {
-            include: {
-              role: {
-                include: {
-                  rolePermissions: {
-                    include: {
-                      permission: true,
-                    },
-                  },
-                },
-              },
-            },
-          },
-        },
-      });
-
-      const dbPermissions =
-        userWithPermissions?.userRoles.flatMap((ur) =>
-          ur.role.rolePermissions.map((rp) => rp.permission.name.toLowerCase())
-        ) || [];
-
-      const fallbackPermissions = roleFallbackPermissions[roleName] || [];
-      const permissionNames = new Set<string>([
-        ...dbPermissions,
-        ...fallbackPermissions,
-      ]);
-
-      if (!hasPermission(permissionNames, moduleKey.toLowerCase(), actionKey.toLowerCase())) {
+      if (!(await userHasPermission(authUser, moduleKey, actionKey))) {
         return res.status(403).json({
           error: `Sin permiso para ${actionKey} en ${moduleKey}`,
           requiredPermission: `${moduleKey}.${actionKey}`,

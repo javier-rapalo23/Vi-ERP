@@ -1,42 +1,103 @@
+import { randomUUID } from "crypto";
 import { prisma } from "../client";
-import { ISaleRepository, SalesHistoryFilters } from "../../../core/repositories/IVentaRepository";
+import {
+  ISaleRepository,
+  SaleCreationContext,
+  SalesHistoryFilters,
+} from "../../../core/repositories/IVentaRepository";
 import { Sale } from "../../../core/entities/Venta";
 import { Prisma, SaleStatus } from "@prisma/client";
+import { fechaNegocio } from "../../../core/fiscal/businessDate";
+import { TIPO_DOCUMENTO_POR_ORIGEN } from "../../../core/fiscal/fiscal";
+import {
+  construirSnapshotVenta,
+  monedaDelDocumento,
+  type DatosDocumentoVenta,
+} from "../../../core/fiscal/snapshot";
+import { FiscalError, cargarConfiguracionFiscal } from "../../fiscal/fiscalConfig";
+import {
+  OPCIONES_TRANSACCION_FISCAL,
+  emitirDocumento,
+  errorDeUnicidadFiscal,
+} from "../../fiscal/emisionFiscal";
 
-const INVOICE_METADATA_KEYS = [
-  "EMPRESA_NOMBRE",
-  "EMPRESA_RTN",
-  "EMPRESA_DIRECCION",
-  "EMPRESA_TELEFONO",
-  "FACTURA_CAI",
-  "FACTURA_RANGO_DESDE",
-  "FACTURA_RANGO_HASTA",
-  "FACTURA_FECHA_LIMITE",
-  "FACTURA_FORMATO",
-  "MONEDA_NOMBRE",
-  "MONEDA_SIMBOLO",
-  "IMPUESTO_NOMBRE",
-  "IMPUESTO_TASA",
-] as const;
+/** Correlativo interno de la venta (FIS-NUM-10): no es número fiscal y se rotula aparte. */
+export function controlInternoDeVenta(saleId: number) {
+  return `V-${String(saleId).padStart(6, "0")}`;
+}
 
-const REQUIRED_INVOICE_METADATA_KEYS = [
-  "EMPRESA_NOMBRE",
-  "EMPRESA_RTN",
-  "EMPRESA_DIRECCION",
-  "FACTURA_CAI",
-  "FACTURA_RANGO_DESDE",
-  "FACTURA_RANGO_HASTA",
-  "FACTURA_FECHA_LIMITE",
-  "FACTURA_FORMATO",
-  "MONEDA_NOMBRE",
-  "MONEDA_SIMBOLO",
-  "IMPUESTO_NOMBRE",
-  "IMPUESTO_TASA",
-] as const;
+/** Lo que se muestra del documento fiscal de una venta. */
+const DOCUMENTO_FISCAL_RESUMEN = {
+  select: { id: true, numeroCompleto: true, estado: true, tipoDocumento: true, fechaEmision: true },
+} as const;
+
+/**
+ * Datos del documento de una venta sin numeración. Lo usan la emisión y la vista previa, así las dos
+ * arman el snapshot con la misma función (FIS-SNP-05).
+ */
+export async function prepararDocumentoVenta(
+  sale: Pick<Sale, "customerId" | "paymentMethod" | "products">,
+  extra: { saleId: number | null; instante: Date; hoy: string }
+): Promise<DatosDocumentoVenta> {
+  const config = await cargarConfiguracionFiscal(prisma);
+  const productIds = Array.from(new Set(sale.products.map((p) => p.id)));
+  const [customer, products] = await Promise.all([
+    prisma.customer.findUnique({ where: { id: sale.customerId } }),
+    prisma.product.findMany({ where: { id: { in: productIds } }, select: { id: true, name: true, code: true } }),
+  ]);
+  if (!customer) throw new FiscalError(`Cliente no encontrado: ID ${sale.customerId}`, 404, "CLIENTE_NO_ENCONTRADO");
+  const productById = new Map(products.map((p) => [p.id, p]));
+
+  return {
+    tipoDocumento: TIPO_DOCUMENTO_POR_ORIGEN.venta,
+    saleId: extra.saleId,
+    controlInterno: extra.saleId !== null ? controlInternoDeVenta(extra.saleId) : null,
+    instante: extra.instante,
+    fechaEmision: extra.hoy,
+    fechaOperacion: extra.hoy,
+    paymentMethod: sale.paymentMethod,
+    cliente: {
+      id: customer.id,
+      nombre: customer.name,
+      rtn: null, // plan, fase 2: RTN del cliente
+      direccion: customer.adress ?? null,
+      telefono: customer.phone,
+      email: customer.email,
+    },
+    empresa: config.empresa,
+    formato: config.formato,
+    moneda: config.moneda,
+    impuesto: { nombre: config.impuesto.nombre, tasa: config.impuesto.tasa },
+    // Mientras los productos no tengan clasificación propia (plan, fase 2), todas las líneas usan la
+    // clasificación de la tasa configurada, con el ISV sumado al precio (como hasta ahora).
+    lineas: sale.products.map((p) => ({
+      productId: p.id,
+      nombre: productById.get(p.id)?.name ?? "Producto",
+      codigo: productById.get(p.id)?.code ?? "",
+      cantidad: p.quantity,
+      precioUnitario: p.price,
+      clasificacionFiscal: config.impuesto.clasificacionPorOmision,
+      isvIncluido: false,
+    })),
+  };
+}
 
 export class SaleRepository implements ISaleRepository {
-  async create(sale: Sale) {
-    const total = sale.calculateTotal();
+  /**
+   * Registra la venta y emite su factura en la misma transacción (estándar fiscal §5–§6).
+   *
+   * - Lo que no necesita el bloqueo (configuración, cliente, productos, desglose) se prepara antes
+   *   de abrir la transacción, y la emisión va al final, para bloquear el CAI el menor tiempo
+   *   posible (FIS-NUM-09).
+   * - Si el CAI no puede emitir, la venta entera se rechaza (decisión D-1 pendiente).
+   */
+  async create(sale: Sale, contexto: SaleCreationContext = {}) {
+    const tipoDocumento = TIPO_DOCUMENTO_POR_ORIGEN.venta;
+    const instante = new Date();
+    const hoy = fechaNegocio(instante);
+    const base = await prepararDocumentoVenta(sale, { saleId: null, instante, hoy });
+    const total = construirSnapshotVenta(base, null).desglose.total;
+
     const consolidatedProducts = sale.products.reduce<Map<number, { productId: number; quantity: number }>>(
       (acc, line) => {
         const current = acc.get(line.id);
@@ -51,291 +112,107 @@ export class SaleRepository implements ISaleRepository {
       new Map()
     );
 
-    const maxRetries = 3;
-    let attempt = 0;
-
-    while (attempt < maxRetries) {
-      try {
-        return await prisma.$transaction(
-          async (tx) => {
-            const prefixSetting = await tx.setting.upsert({
-              where: { key: "FACTURA_PREFIJO" },
-              update: {},
-              create: {
-                key: "FACTURA_PREFIJO",
-                name: "Prefijo de factura",
-                value: "FAC-",
-                description: "Prefijo del numero de factura",
-                group: "FACTURA",
-                isActive: true,
+    try {
+      return await prisma.$transaction(async (tx) => {
+        const creada = await tx.sale.create({
+          data: {
+            // Provisional y único: se reemplaza por el correlativo interno en cuanto hay id.
+            invoiceNumber: `TMP-${randomUUID()}`,
+            customerId: sale.customerId,
+            paymentMethod: sale.paymentMethod,
+            date: instante,
+            // El total de la venta es lo cobrado, con ISV: el mismo total del documento.
+            total,
+            details: {
+              createMany: {
+                data: sale.products.map((p) => ({
+                  productId: p.id,
+                  quantity: p.quantity,
+                  unitPrice: p.price,
+                })),
               },
-            });
-
-            const lengthSetting = await tx.setting.upsert({
-              where: { key: "FACTURA_LONGITUD" },
-              update: {},
-              create: {
-                key: "FACTURA_LONGITUD",
-                name: "Longitud de correlativo",
-                value: "8",
-                description: "Cantidad de digitos del correlativo",
-                group: "FACTURA",
-                isActive: true,
-              },
-            });
-
-            const currentSetting = await tx.setting.upsert({
-              where: { key: "FACTURA_CORRELATIVO_ACTUAL" },
-              update: {},
-              create: {
-                key: "FACTURA_CORRELATIVO_ACTUAL",
-                name: "Correlativo actual",
-                value: "0",
-                description: "Ultimo correlativo generado para factura",
-                group: "FACTURA",
-                isActive: true,
-              },
-            });
-
-            const prefix = prefixSetting.value || "FAC-";
-            const parsedLength = Number(lengthSetting.value);
-            const correlativoLength = Number.isFinite(parsedLength) && parsedLength > 0 ? parsedLength : 8;
-            const parsedCurrent = Number(currentSetting.value);
-            const currentCorrelative = Number.isFinite(parsedCurrent) && parsedCurrent >= 0 ? parsedCurrent : 0;
-            const nextCorrelative = currentCorrelative + 1;
-            const invoiceNumber = `${prefix}${String(nextCorrelative).padStart(correlativoLength, "0")}`;
-
-            const createdSale = await tx.sale.create({
-              data: {
-                invoiceNumber,
-                customerId: sale.customerId,
-                paymentMethod: sale.paymentMethod,
-                total,
-                details: {
-                  createMany: {
-                    data: sale.products.map((p) => ({
-                      productId: p.id,
-                      quantity: p.quantity,
-                      unitPrice: p.price,
-                    })),
-                  },
-                },
-              },
-              include: {
-                customer: {
-                  select: {
-                    id: true,
-                    name: true,
-                    phone: true,
-                    email: true,
-                  },
-                },
-                details: {
-                  include: {
-                    product: {
-                      select: {
-                        id: true,
-                        name: true,
-                        code: true,
-                      },
-                    },
-                  },
-                },
-              },
-            });
-
-            for (const item of consolidatedProducts.values()) {
-              const updated = await tx.product.updateMany({
-                where: {
-                  id: item.productId,
-                  isActive: true,
-                  stock: {
-                    gte: item.quantity,
-                  },
-                },
-                data: {
-                  stock: {
-                    decrement: item.quantity,
-                  },
-                  lastSaleDate: new Date(),
-                },
-              });
-
-              if (updated.count === 0) {
-                const product = await tx.product.findUnique({
-                  where: { id: item.productId },
-                  select: { name: true, code: true, stock: true, isActive: true },
-                });
-
-                if (!product || !product.isActive) {
-                  throw new Error(`Producto no disponible para la venta: ID ${item.productId}`);
-                }
-
-                throw new Error(
-                  `Stock insuficiente para ${product.name} (${product.code}). Disponible: ${product.stock}, solicitado: ${item.quantity}`
-                );
-              }
-
-              await tx.inventoryTransaction.create({
-                data: {
-                  productId: item.productId,
-                  quantity: item.quantity,
-                  type: "OUT",
-                },
-              });
-            }
-
-            await tx.setting.update({
-              where: { key: "FACTURA_CORRELATIVO_ACTUAL" },
-              data: { value: String(nextCorrelative) },
-            });
-
-            const invoiceSettings = await tx.setting.findMany({
-              where: {
-                key: {
-                  in: [...INVOICE_METADATA_KEYS],
-                },
-              },
-            });
-
-            const settingsMap = invoiceSettings.reduce<Record<string, string>>((acc, setting) => {
-              acc[setting.key] = setting.value;
-              return acc;
-            }, {});
-
-            const missingRequiredSettings = REQUIRED_INVOICE_METADATA_KEYS.filter((key) => {
-              const value = settingsMap[key];
-              return !value || value.trim() === "";
-            });
-
-            if (missingRequiredSettings.length > 0) {
-              throw new Error(
-                `Configuracion fiscal incompleta. Completa: ${missingRequiredSettings.join(", ")}`
-              );
-            }
-
-            const taxRateRaw = Number(settingsMap.IMPUESTO_TASA);
-            const taxRate = Number.isFinite(taxRateRaw) ? taxRateRaw : 15;
-            const taxName = settingsMap.IMPUESTO_NOMBRE?.trim() || "ISV";
-            const invoiceFormatRaw = (settingsMap.FACTURA_FORMATO || "TICKET").trim().toUpperCase();
-            const invoiceFormat = invoiceFormatRaw === "PDF" ? "PDF" : "TICKET";
-
-            const rangeStart = Number(settingsMap.FACTURA_RANGO_DESDE);
-            const rangeEnd = Number(settingsMap.FACTURA_RANGO_HASTA);
-            const validUntilDate = new Date(settingsMap.FACTURA_FECHA_LIMITE);
-
-            if (!Number.isFinite(rangeStart) || !Number.isFinite(rangeEnd) || rangeStart <= 0 || rangeEnd < rangeStart) {
-              throw new Error("Rango de facturacion invalido en configuracion fiscal");
-            }
-
-            if (Number.isNaN(validUntilDate.getTime())) {
-              throw new Error("Fecha limite fiscal invalida en configuracion");
-            }
-
-            if (new Date().getTime() > validUntilDate.getTime()) {
-              throw new Error("La fecha limite de facturacion fiscal ya vencio");
-            }
-
-            if (nextCorrelative < rangeStart || nextCorrelative > rangeEnd) {
-              throw new Error(
-                `Correlativo fuera de rango autorizado (${rangeStart}-${rangeEnd}). Correlativo solicitado: ${nextCorrelative}`
-              );
-            }
-
-            const subtotal = createdSale.details.reduce((acc, detail) => acc + detail.quantity * detail.unitPrice, 0);
-            const taxAmount = subtotal * (taxRate / 100);
-            const totalWithTax = subtotal + taxAmount;
-
-            const snapshot = {
-              saleId: createdSale.id,
-              invoiceNumber,
-              date: createdSale.date,
-              paymentMethod: createdSale.paymentMethod,
-              customer: {
-                id: createdSale.customer.id,
-                name: createdSale.customer.name,
-                phone: createdSale.customer.phone,
-                email: createdSale.customer.email,
-              },
-              company: {
-                name: settingsMap.EMPRESA_NOMBRE?.trim() || "Vi-ERP",
-                rtn: settingsMap.EMPRESA_RTN?.trim() || "",
-                address: settingsMap.EMPRESA_DIRECCION?.trim() || "",
-                phone: settingsMap.EMPRESA_TELEFONO?.trim() || "",
-              },
-              fiscal: {
-                cai: settingsMap.FACTURA_CAI?.trim() || "",
-                rangeStart,
-                rangeEnd,
-                validUntil: validUntilDate.toISOString(),
-              },
-              format: invoiceFormat,
-              currency: {
-                symbol: settingsMap.MONEDA_SIMBOLO?.trim() || "$",
-                name: settingsMap.MONEDA_NOMBRE?.trim() || "Dolar",
-              },
-              tax: {
-                name: taxName,
-                rate: taxRate,
-                amount: taxAmount,
-              },
-              lines: createdSale.details.map((detail) => ({
-                id: detail.id,
-                productId: detail.productId,
-                productName: detail.product?.name || "Producto",
-                productCode: detail.product?.code || "",
-                quantity: detail.quantity,
-                unitPrice: detail.unitPrice,
-                lineTotal: detail.quantity * detail.unitPrice,
-              })),
-              subtotal,
-              total: totalWithTax,
-            };
-
-            const saleWithSnapshot = await tx.sale.update({
-              where: { id: createdSale.id },
-              data: { invoiceSnapshot: snapshot as Prisma.InputJsonValue },
-              include: {
-                customer: {
-                  select: {
-                    id: true,
-                    name: true,
-                    phone: true,
-                    email: true,
-                  },
-                },
-                details: {
-                  include: {
-                    product: {
-                      select: {
-                        id: true,
-                        name: true,
-                        code: true,
-                      },
-                    },
-                  },
-                },
-              },
-            });
-
-            return saleWithSnapshot;
+            },
           },
-          {
-            isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+          include: { details: { select: { id: true }, orderBy: { id: "asc" } } },
+        });
+        const controlInterno = controlInternoDeVenta(creada.id);
+        await tx.sale.update({ where: { id: creada.id }, data: { invoiceNumber: controlInterno } });
+
+        for (const item of consolidatedProducts.values()) {
+          const updated = await tx.product.updateMany({
+            where: {
+              id: item.productId,
+              isActive: true,
+              stock: {
+                gte: item.quantity,
+              },
+            },
+            data: {
+              stock: {
+                decrement: item.quantity,
+              },
+              lastSaleDate: instante,
+            },
+          });
+
+          if (updated.count === 0) {
+            const product = await tx.product.findUnique({
+              where: { id: item.productId },
+              select: { name: true, code: true, stock: true, isActive: true },
+            });
+
+            if (!product || !product.isActive) {
+              throw new Error(`Producto no disponible para la venta: ID ${item.productId}`);
+            }
+
+            throw new Error(
+              `Stock insuficiente para ${product.name} (${product.code}). Disponible: ${product.stock}, solicitado: ${item.quantity}`
+            );
           }
-        );
-      } catch (error: any) {
-        const isSerializationConflict = error?.code === "P2034";
-        const isInvoiceUniqueConflict = error?.code === "P2002";
-        attempt += 1;
 
-        if ((!isSerializationConflict && !isInvoiceUniqueConflict) || attempt >= maxRetries) {
-          throw error;
+          await tx.inventoryTransaction.create({
+            data: {
+              productId: item.productId,
+              quantity: item.quantity,
+              type: "OUT",
+            },
+          });
         }
-      }
-    }
 
-    throw new Error("No se pudo procesar la venta por conflictos de concurrencia");
+        const datos: DatosDocumentoVenta = {
+          ...base,
+          saleId: creada.id,
+          controlInterno,
+          lineas: base.lineas.map((l, i) => ({ ...l, id: creada.details[i]?.id ?? null })),
+        };
+        const documento = await emitirDocumento(tx, {
+          tipoDocumento,
+          origen: { saleTransactionId: creada.id },
+          usuarioId: contexto.usuarioId ?? null,
+          hoy,
+          fechaOperacion: hoy,
+          numeroTalonario: contexto.numeroTalonario,
+          armar: (numeracion) => {
+            const { snapshot, desglose } = construirSnapshotVenta(datos, numeracion);
+            return { snapshot, desglose, moneda: monedaDelDocumento(datos.moneda) };
+          },
+        });
+
+        const venta = await tx.sale.findUniqueOrThrow({
+          where: { id: creada.id },
+          include: {
+            customer: { select: { id: true, name: true, phone: true, email: true } },
+            details: { include: { product: { select: { id: true, name: true, code: true } } } },
+            fiscalDocument: DOCUMENTO_FISCAL_RESUMEN,
+          },
+        });
+
+        // Compatibilidad: el punto de venta imprime con `invoiceSnapshot` de la respuesta.
+        return { ...venta, invoiceSnapshot: documento.snapshot };
+      }, OPCIONES_TRANSACCION_FISCAL);
+    } catch (error) {
+      throw errorDeUnicidadFiscal(error) ?? error;
+    }
   }
 
   async findAll(filters?: SalesHistoryFilters) {
@@ -399,6 +276,7 @@ export class SaleRepository implements ISaleRepository {
               },
             },
           },
+          fiscalDocument: DOCUMENTO_FISCAL_RESUMEN,
         },
       }),
     ]);
@@ -500,6 +378,22 @@ export class SaleRepository implements ISaleRepository {
               },
             },
           },
+        },
+        fiscalDocument: DOCUMENTO_FISCAL_RESUMEN,
+      },
+    });
+  }
+
+  /** Snapshot del documento fiscal de la venta, con el estado vivo (FIS-SNP-02). */
+  async findInvoice(id: number) {
+    return prisma.sale.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        invoiceNumber: true,
+        invoiceSnapshot: true,
+        fiscalDocument: {
+          select: { id: true, caiId: true, numeroCompleto: true, estado: true, anulacionMotivo: true, snapshot: true },
         },
       },
     });

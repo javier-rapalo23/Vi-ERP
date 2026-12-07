@@ -12,6 +12,8 @@ export const createSaleSchema = z.object({
       price: z.number().positive("Price must be a positive number"),
     })
   ).min(1, "Must include at least one product"),
+  /** Solo con CAI en modo TALONARIO: el número impreso del talonario (FIS-NUM-06). */
+  numeroTalonario: z.number().int().positive().max(99_999_999).optional(),
 });
 
 export type CreateSaleInput = z.infer<typeof createSaleSchema>;
